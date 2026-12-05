@@ -37,7 +37,6 @@ const currentSeasonId = ref<string | null>(null)
 const expandedChart = ref<ChartId | null>(null)  // null means no chart is expanded; 'left' or 'right' indicates which one is expanded
 
 const handleExpandChart = (chartId: ChartId) => {
-	console.log("Chart expansion caught", chartId)
 	if (expandedChart.value === chartId) {
 		expandedChart.value = null
 	} else {
@@ -66,7 +65,7 @@ const fetchData = async () => {
 	const validatedAttendanceData: AttendanceObject[] = attendanceData.map(validateEntry);
 	const lifetime_chart_data = formatMovieData(validatedAttendanceData);
 	const current_season_chart_data = formatMovieData(validatedAttendanceData, currentSeasonId.value)
-	// console.log(lifetime_chart_data)
+
 	lifetimeAttendance.value = lifetime_chart_data
 	currentSeasonAttendance.value = current_season_chart_data
 

@@ -2,15 +2,17 @@ import {defineStore} from 'pinia'
 import {ref} from 'vue'
 import {supabase} from '@/database/supabaseClient'
 import {usePollSummaries} from '@/composables/fetchAllVotes.ts'
-import type {PollSummary, PollVotesPerUser} from '@/components/polls/pollTypes'
+import type {PollSummary, PollVotesPerUser} from '@/types/pollTypes'
+import type {RealtimeChannel} from '@supabase/supabase-js'
 
 export const usePollVotesStore = defineStore('pollVotes', () => {
-	// State to store votes
 	const votes = ref<PollVotesPerUser[]>([])
 	const allVotes = ref<Record<string, PollSummary>>({})
-	let subscription: any = null
+	let subscription: RealtimeChannel | null = null
 
-	// Fetch initial votes for a given poll_id
+	// Initialize composable at store setup level (not inside a method)
+	const {pollSummaries, fetchPollData} = usePollSummaries()
+
 	async function fetchPollVotes(poll_id: string) {
 		const {data} = await supabase
 			.from('poll_votes')
@@ -33,30 +35,17 @@ export const usePollVotesStore = defineStore('pollVotes', () => {
 		votes.value = data
 	}
 
-	// Fetch All Votes Grouped by poll_id. Use fetchAllVotes composable
 	async function fetchAllVotes() {
-		const {
-			pollSummaries: compPollSummaries,
-			loading: compLoading,
-			error: compError,
-			fetchPollData
-		} = usePollSummaries()
-
-		// Fetch the poll data using the composable
 		await fetchPollData()
-
-		allVotes.value = compPollSummaries.value
+		allVotes.value = pollSummaries.value
 	}
 
-	// Subscribe to new votes for a given poll_id
 	async function subscribeToPollVotes(poll_id: string) {
 		if (!subscription) {
-			console.log("Setting up a subscription")
 			subscription = supabase
 				.channel('poll_votes')
 				.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'poll_votes'},
 					(payload) => {
-						// Only update if the vote is for the correct poll
 						if (payload.new.poll_id === poll_id) {
 							fetchPollVotes(poll_id)
 						}

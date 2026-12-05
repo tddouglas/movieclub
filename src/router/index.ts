@@ -64,15 +64,17 @@ const router = createRouter({
 router.beforeEach(async (to, from, next) => {
 	const userStore = useUserStore()
 
-	// Ensure we wait for session to be retrieved
 	if (!userStore.isLoggedIn) {
-		await userStore.loadUserSession() // Load session if not yet set
+		await userStore.loadUserSession()
 	}
 
-	console.log("router guard checking is logged in:", userStore.isLoggedIn)
+	if (to.meta.workInProgress) {
+		next({name: 'under-construction'})
+		return
+	}
 
-	if (to.path === '/admin') {
-		if (!userStore.isLoggedIn && (!userStore.profile || !userStore.profile.admin)) {
+	if (to.meta.requiresAdmin) {
+		if (!userStore.profile?.admin) {
 			next({name: 'home'})
 		} else {
 			next()

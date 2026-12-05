@@ -16,25 +16,18 @@
 
 <script setup lang="ts">
 import {ref, onMounted} from "vue";
-import {supabase} from "@/database/supabaseClient"
 import Poll from "@/components/polls/Poll.vue"
 import type {Tables} from "@/database/supabaseTypes.ts"
 import PollLiveVotes from "@/components/polls/PollLiveVotes.vue";
 import CardBox from "@/components/movieClubUI/CardBox.vue";
+import {fetchActivePolls} from "@/composables/usePolls"
 
 type PollType = Tables<"polls">
 
 const polls = ref<PollType[] | null>([])
 
-const fetchPolls = async () => {
-	let {data, error} = await supabase
-		.from("polls")
-		.select("*")
-		.eq("active", true)
-	if (error) console.error(error)
-	else polls.value = data
-};
-
-onMounted(fetchPolls)
+onMounted(async () => {
+	polls.value = await fetchActivePolls()
+})
 </script>
 

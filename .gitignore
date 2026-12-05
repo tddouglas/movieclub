@@ -27,3 +27,6 @@ dbbackup/
 
 #Assets
 supabase_assets/*
+
+# Temp Files
+*/.temp/*

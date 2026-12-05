@@ -38,8 +38,9 @@ import {storeToRefs} from 'pinia'
 import {useUserStore} from "@/stores/user.ts"
 import {usePollVotesStore} from "@/stores/pollVotes.ts"
 import {supabase} from "@/database/supabaseClient.ts"
-import {VotesMapping} from "@/components/polls/pollTypes.ts"
+import type {VotesMapping} from "@/types/pollTypes"
 import type {Tables} from "@/database/supabaseTypes.ts"
+import {fetchPollOptions} from "@/composables/usePolls"
 
 type PollType = Tables<"polls">
 type PollOptions = Tables<"poll_options">
@@ -72,17 +73,9 @@ const voteMapping = computed<VotesMapping>(() => {
 	}, {} as VotesMapping);
 })
 
-// Fetch a list of options for the poll.id prop
 const fetchOptions = async () => {
-	if (!props.poll.id) {
-		throw new Error("No poll found")
-	}
-
-	let {data, error} = await supabase.from("poll_options")
-		.select("*")
-		.eq("poll_id", props.poll.id)
-	if (error || !data) console.error(error);
-	else options.value = data;
+	if (!props.poll.id) throw new Error("No poll found")
+	options.value = await fetchPollOptions(props.poll.id)
 }
 
 // Place Vote - If User already voted, update vote
@@ -98,31 +91,19 @@ const vote = async (optionId: string, pollId: string) => {
 		.maybeSingle()
 
 	if (existingVote && existingVote.poll_option_id === optionId) {
-		console.log("User has already voted for this option, no changes needed.");
 		return
 	} else if (existingVote) {
-		console.log("The user has voted for a different option, delete the previous vote")
 		const {error: deleteError} = await supabase
 			.from("poll_votes")
 			.delete()
 			.eq("id", existingVote.id);
-
-		if (deleteError) {
-			console.error("Error deleting previous vote:", deleteError);
-			return;
-		}
+		if (deleteError) throw deleteError
 	}
 
-	// Insert the new vote
 	const {error: insertError} = await supabase
 		.from("poll_votes")
 		.insert([{poll_option_id: optionId, user_id: userId, poll_id: pollId}]);
-
-	if (insertError) {
-		console.error("Error inserting new vote:", insertError);
-	} else {
-		console.log("Vote recorded successfully!");
-	}
+	if (insertError) throw insertError
 }
 
 // Compute total votes across all options

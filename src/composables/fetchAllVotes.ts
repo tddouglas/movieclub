@@ -1,6 +1,6 @@
 import {ref} from 'vue'
 import {supabase} from '@/database/supabaseClient'
-import {PollSummary} from "@/components/polls/pollTypes.ts"
+import type {PollSummary} from "@/types/pollTypes"
 import type {Tables} from "@/database/supabaseTypes.ts"
 
 type VoteSummaryRow = Tables<"get_vote_summary">
@@ -72,7 +72,6 @@ export function usePollSummaries() {
 		try {
 			const rawData = await fetchVoteSummaries()
 			const formattedVoteSummaries = formatVoteSummaries(rawData)
-			// console.log("Formatted vote summaries are:\n", formattedVoteSummaries)
 			pollSummaries.value = formattedVoteSummaries
 		} catch (err) {
 			error.value = err as Error

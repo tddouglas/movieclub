@@ -51,13 +51,11 @@ const credentials = ref({
 const handleSignUp = async () => {
 	try {
 		loading.value = true
-		console.log("Sign up with", credentials)
 		const {data, error} = await userStore.createAccount(
 			credentials.value.email,
 			credentials.value.password
 		)
 		if (error) throw error
-		console.log("user logged in", data?.user?.email)
 		await router.replace("/")
 	} catch (error) {
 		if (error instanceof Error) {

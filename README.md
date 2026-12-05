@@ -62,7 +62,7 @@ discussion, and reviews.
 3. **Configure Environment Vars**
    ```bash
    VITE_SUPABASE_URL={{supabase_url}}
-   VITE_SUPABASE_ANON_KEY={{supabase_anon_key}}
+   VITE_SUPABASE_PUBLISHABLE_KEY={{supabase_publishable_key}}
    
 4. **Start Frontend**
    ```bash

@@ -33,7 +33,6 @@ interface PollVotesPerUser {
 
 type VotesMapping = Record<string, number>
 
-// Define the type for the PollCrud instance including the exposed enableButton method.
 type PollCrudInstance = ComponentPublicInstance<{
 	enableButton: () => void
 }>

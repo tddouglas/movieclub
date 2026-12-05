@@ -9,9 +9,7 @@ export const useUserStore = defineStore("user", () => {
 	const isLoggedIn = ref(false)
 	const profile = ref()
 
-	// listen for auth events
 	supabase.auth.onAuthStateChange((event, session) => {
-		console.log("Auth event:", event)
 		authUser.value = session ? session.user : null
 		accessToken.value = session ? session.access_token : ""
 		isLoggedIn.value = !!authUser.value
@@ -69,52 +67,25 @@ export const useUserStore = defineStore("user", () => {
 	}
 
 	async function loginEmail(email: string, password: string) {
-		console.log("Logging in user")
-		const {data, error} = await supabase.auth.signInWithPassword({
-			email,
-			password,
-		});
-
-		if (error) {
-			console.error("Login Error:", error.message);
-		} else {
-			console.log("user logged in", data)
-			await loadUserProfile()
-		}
+		const {data, error} = await supabase.auth.signInWithPassword({email, password})
+		if (error) throw error
+		await loadUserProfile()
 		return data
 	}
 
-	// Send OTP for SMS login
 	async function sendOtp(phone: string) {
-		console.log("Sending OTP to", phone);
-		const { error } = await supabase.auth.signInWithOtp({ phone });
-		if (error) {
-			console.error("OTP Error:", error.message);
-			throw error;
-		}
+		const {error} = await supabase.auth.signInWithOtp({phone})
+		if (error) throw error
 	}
 
-	// Verify the OTP for SMS login
 	async function verifySmsOtp(phone: string, otp: string) {
-		console.log("Verifying OTP for", phone);
-		const { data, error } = await supabase.auth.verifyOtp({
-			phone,
-			token: otp,
-			type: 'sms'
-		});
-		if (error) {
-			console.error("OTP Verification Error:", error.message);
-			throw error;
-		} else {
-			console.log("SMS Login Successful:", data);
-			await loadUserProfile();
-		}
-		return data;
+		const {data, error} = await supabase.auth.verifyOtp({phone, token: otp, type: 'sms'})
+		if (error) throw error
+		await loadUserProfile()
+		return data
 	}
-
 
 	async function logout() {
-		console.log("Signing out")
 		authUser.value = null
 		accessToken.value = ""
 		profile.value = null

@@ -1,4 +1,4 @@
-// Can be downloaded from supabase dashboard `https://supabase.com/dashboard/project/vuuwxeernvorwhkogrih/api?page=tables-intro`
+// Can be downloaded from supabase dashboard `https://supabase.com/dashboard/project/pfzjqlnqszkkvaqonyge/api?page=tables-intro`
 export type Json =
 	| string
 	| number
@@ -280,6 +280,14 @@ export type Database = {
 			}
 		}
 		Views: {
+			vote_counts_by_option: {
+				Row: {
+					poll_id: string
+					poll_option_id: string
+					count: number
+				}
+				Relationships: []
+			}
 			get_all_attendance: {
 				Row: {
 					display_name: string | null
@@ -334,7 +342,13 @@ export type Database = {
 			}
 		}
 		Functions: {
-			[_ in never]: never
+			finalize_poll_close: {
+				Args: {
+					p_poll_id: string
+					p_movie_title: string
+				}
+				Returns: undefined
+			}
 		}
 		Enums: {
 			[_ in never]: never
