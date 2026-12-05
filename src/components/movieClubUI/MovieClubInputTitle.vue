@@ -4,8 +4,7 @@
 			<input
 				v-model="inputValue"
 				:placeholder="placeholder"
-				class="w-full min-h-16 text-2xl text-center bg-darkerMain focus:outline-secondary  transition-all duration-200"/>
-			<div class="absolute bottom-0 left-0 w-full h-[3px] bg-black rounded-full"></div>
+				class="w-full min-h-16 bg-transparent text-center font-display text-[32px] font-semibold leading-tight text-mc-text placeholder:text-mc-muted border-0 border-b border-mc-border-strong focus:border-mc-spotlight outline-none"/>
 		</div>
 	</div>
 </template>

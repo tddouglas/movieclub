@@ -5,10 +5,13 @@ venv
 dist/
 
 # local env files
-.env.local
-.env.*.local
+*.local
 .env
 .env.production
+
+# Local Supabase files
+/supabase/.branches/
+/supabase/.temp/
 
 # Log files
 npm-debug.log*

@@ -1,66 +1,80 @@
 <template>
-	<div class="w-96 md:w-auto mt-8">
-		<h2 class="text-center mb-4"
-		>Sign Up Page
-		</h2>
-		<form class="flex flex-col items-center" @submit.prevent="handleSignUp">
-			<div>
-				<p class="text-center">
-					Enter your desired username and password below
-				</p>
-				<div class="w-96 md:w-[26rem]">
-					<input
-						v-model="credentials.email"
-						placeholder="enter your email"
-						class="my-2"
-						required
-					/>
-					<input
-						v-model="credentials.password"
-						placeholder="enter your password"
-						class="my-2"
-						required
-					/>
+	<div class="mx-auto w-full max-w-[480px] px-5 py-14 md:py-20">
+		<router-link to="/" aria-label="Movieclub home" class="mb-10 inline-flex min-h-11 items-center"><MovieClubWordmark :size="32"/></router-link>
+		<h1 class="font-display text-display-m">{{ sent ? 'Check your email' : heading }}</h1>
+		<p v-if="sent" class="mt-3 text-mc-muted" role="status">We sent a link to {{ email }}. Open it to finish setting up your account.</p>
+		<template v-else>
+			<p class="mt-3 text-mc-muted">{{ description }}</p>
+			<form class="mt-8 space-y-4" @submit.prevent="signUp">
+				<div>
+					<label for="signup-name" class="mc-field-label">Your name</label>
+					<input id="signup-name" v-model.trim="name" class="mc-input" autocomplete="name" required>
 				</div>
-			</div>
-			<div>
-				<button
-					class="w-44"
-					value="This is the v"
-					:disabled="loading"
-					@click="handleSignUp"
-				>{{ loading ? "" : "Sign Up" }}
-				</button>
-			</div>
-		</form>
+				<div>
+					<label for="signup-email" class="mc-field-label">Email</label>
+					<input id="signup-email" v-model.trim="email" class="mc-input" type="email" autocomplete="email" required>
+				</div>
+				<div>
+					<label for="signup-password" class="mc-field-label">Password</label>
+					<input id="signup-password" v-model="password" class="mc-input" type="password" autocomplete="new-password" minlength="6" required>
+				</div>
+				<p v-if="error" class="mc-error" role="alert"><MovieClubIcon name="alert" :size="16"/>{{ error }}</p>
+				<button type="submit" class="mc-btn mc-btn--primary w-full" :disabled="loading">Create account</button>
+			</form>
+		</template>
+		<router-link :to="{name: 'login', query: {redirect: destination}}" class="mc-navlink mt-4 underline underline-offset-4">Already have an account? Log in</router-link>
 	</div>
 </template>
 
 <script setup lang="ts">
-import {ref} from "vue"
-import {useUserStore} from "@/stores/user"
-import {useRouter} from "vue-router"
+import {computed, ref} from 'vue'
+import {useRoute, useRouter} from 'vue-router'
+import MovieClubIcon from '@/components/movieClubUI/MovieClubIcon.vue'
+import MovieClubWordmark from '@/components/movieClubUI/MovieClubWordmark.vue'
+import {authRedirect} from '@/router'
+import {useUserStore} from '@/stores/user'
+import {authMessage} from '@/composables/authMessage'
 
+const user = useUserStore()
+const route = useRoute()
 const router = useRouter()
-const userStore = useUserStore()
+const name = ref('')
+const email = ref('')
+const password = ref('')
 const loading = ref(false)
-const credentials = ref({
-	email: "",
-	password: ""
+const sent = ref(false)
+const error = ref('')
+
+const intent = computed(() => route.query.intent)
+const heading = computed(() => intent.value === 'start' ? 'Start a club' : intent.value === 'join' ? 'Join a club' : 'Make an account')
+const description = computed(() => intent.value === 'start' ? 'Make an account first. Then set your club’s movie night.'
+	: intent.value === 'join' ? 'Make an account to open your invitation.' : 'Start a movie club or join one with a code.')
+const destination = computed(() => {
+	const code = route.query.code
+	const next = intent.value === 'join' && typeof code === 'string' && code
+		? {name: 'join', params: {code}}
+		: intent.value === 'start' || intent.value === 'join'
+			? {name: 'onboarding', query: {intent: intent.value}}
+			: {name: 'club'}
+	return authRedirect(route.query.redirect, router.resolve(next).fullPath)
 })
-const handleSignUp = async () => {
+
+async function signUp() {
+	if (loading.value) return
+	if (!name.value) {
+		error.value = 'Add the name you want the club to see.'
+		return
+	}
+	loading.value = true
+	error.value = ''
+	const path = destination.value
 	try {
-		loading.value = true
-		const {data, error} = await userStore.createAccount(
-			credentials.value.email,
-			credentials.value.password
-		)
-		if (error) throw error
-		await router.replace("/")
-	} catch (error) {
-		if (error instanceof Error) {
-			alert(error.message)
-		}
+		const {data, error: failure} = await user.createAccount(email.value, password.value, name.value, new URL(path, location.origin).href)
+		if (failure) throw failure
+		if (data.session) await router.replace(path)
+		else sent.value = true
+	} catch (err) {
+		error.value = authMessage(err, 'Couldn’t create the account.')
 	} finally {
 		loading.value = false
 	}

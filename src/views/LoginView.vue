@@ -1,163 +1,112 @@
 <template>
-	<div class="relative min-h-screen flex items-center justify-center bg-cover bg-center"
-		 :style="{ backgroundImage: `url(${bgImage})` }">
-		<!-- Dark Overlay -->
-		<div class="absolute inset-0 bg-black bg-opacity-50"></div>
-
-		<!-- Login Form Container -->
-		<div class="relative bg-white p-8 rounded-lg shadow-lg w-full max-w-md">
-			<!-- Back Button: Display only if a login method is chosen -->
-			<button v-if="loginMethod !== null" @click="backToSelection" class="absolute left-4 top-4 p-2">
-				<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700" fill="none" viewBox="0 0 24 24"
-					 stroke="currentColor">
-					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-				</svg>
-			</button>
-
-			<h2 class="text-2xl font-bold text-gray-800 text-center">Login</h2>
-
-			<!-- Initial Choice: Select Login Method -->
-			<div v-if="loginMethod === null" class="mt-4">
-				<MovieClubButton @click="selectMethod('email')" button-text="Login with Email"
-								 class="w-full mt-4">
-				</MovieClubButton>
-				<MovieClubButton @click="selectMethod('sms')" button-text="Login with SMS"
-								 class="w-full mt-4">
-				</MovieClubButton>
-			</div>
-
-			<!-- Email/Password Form -->
-			<form v-if="loginMethod === 'email'" class="mt-4">
+	<div class="relative flex min-h-screen items-center justify-center bg-cover bg-center px-5 py-12"
+		:style="{backgroundImage: `url(${bgImage})`}">
+		<div class="absolute inset-0 bg-mc-letterbox/60" aria-hidden="true"></div>
+		<div class="relative w-full max-w-md rounded-sheet bg-mc-surface p-6 shadow-overlay sm:p-8">
+			<h1 class="text-center font-display text-title">Log in</h1>
+			<form v-if="method === 'email'" class="mt-6 space-y-4" @submit.prevent="logInWithEmail(email, password)">
 				<div>
-					<label class="block text-gray-700">Email</label>
-					<input v-model="credentials.email" type="email"
-						   class="w-full px-4 py-2 mt-1 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-black">
+					<label for="login-email" class="mc-field-label">Email</label>
+					<input id="login-email" v-model.trim="email" type="email" autocomplete="email" class="mc-input" required>
 				</div>
-				<div class="mt-4">
-					<label class="block text-gray-700">Password</label>
-					<input v-model="credentials.password" type="password"
-						   class="w-full px-4 py-2 mt-1 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-black">
+				<div>
+					<label for="login-password" class="mc-field-label">Password</label>
+					<input id="login-password" v-model="password" type="password" autocomplete="current-password" class="mc-input" required>
 				</div>
-				<button type="submit" @click.prevent="handleEmailLogin"
-						class="w-full mt-4 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 rounded-lg transition">
-					Login
-				</button>
+				<button type="submit" class="mc-btn mc-btn--primary w-full" :disabled="loading">Log in</button>
 			</form>
-
-			<!-- SMS Login Flow -->
-			<div v-if="loginMethod === 'sms'" class="mt-4">
-				<!-- Step 1: Enter Phone Number -->
-				<div v-if="smsStep === 1">
-					<label class="block text-gray-700">Phone Number</label>
-					<input v-model="sms.phone" type="tel" placeholder="555123456"
-						   class="w-full px-4 py-2 mt-1 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-black">
-					<MovieClubButton @click="requestOtp" button-text="Send OTP"
-									 class="w-full mt-4">
-					</MovieClubButton>
+			<form v-else class="mt-6 space-y-4" @submit.prevent="submitSms">
+				<div v-if="!codeSent">
+					<label for="login-phone" class="mc-field-label">Phone number</label>
+					<input id="login-phone" v-model.trim="phone" type="tel" autocomplete="tel" placeholder="555-123-4567" class="mc-input" required>
 				</div>
-
-				<!-- Step 2: Enter OTP -->
-				<div v-else-if="smsStep === 2">
-					<label class="block text-gray-700">Enter OTP</label>
-					<input v-model="sms.otp" type="text" placeholder="OTP Code"
-						   class="w-full px-4 py-2 mt-1 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-black">
-					<MovieClubButton @click="verifyOtp" button-text="Verify OTP"
-									 class="w-full mt-4">
-					</MovieClubButton>
+				<div v-else>
+					<label for="login-code" class="mc-field-label">Code from your text</label>
+					<input id="login-code" v-model.trim="code" inputmode="numeric" autocomplete="one-time-code" class="mc-input" required>
 				</div>
+				<button type="submit" class="mc-btn mc-btn--primary w-full" :disabled="loading">{{ codeSent ? 'Log in' : 'Text me a code' }}</button>
+			</form>
+			<p v-if="error" role="alert" class="mc-error mt-4"><MovieClubIcon name="alert" :size="16"/>{{ error }}</p>
+			<div class="mt-4 flex flex-wrap items-center justify-between gap-x-3">
+				<button v-if="!isDev" type="button" class="mc-btn mc-btn--ghost mc-btn--44 -ml-3" :disabled="loading" @click="switchMethod">
+					{{ method === 'sms' ? 'Log in with email' : 'Log in with SMS' }}
+				</button>
+				<router-link :to="signupLink" class="mc-navlink underline underline-offset-4" :class="{'ml-auto': isDev}">Sign up</router-link>
 			</div>
-
-			<!-- Error Message -->
-			<div v-if="error" class="text-red-500 mt-4 text-center">
-				{{ error }}
-			</div>
+			<DevLoginPicker v-if="DevLoginPicker" :disabled="loading" @pick="logInWithEmail"/>
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
-import {ref} from 'vue';
-import {useUserStore} from '@/stores/user';
-import {useRouter} from 'vue-router';
-import bgImage from '@/assets/movieclub_entertained.jpeg';
-import MovieClubButton from "@/components/movieClubUI/MovieClubButton.vue";
+import {computed, defineAsyncComponent, ref} from 'vue'
+import {useRoute, useRouter} from 'vue-router'
+import {authRedirect} from '@/router'
+import {useUserStore} from '@/stores/user'
+import {authMessage} from '@/composables/authMessage'
+import bgImage from '@/assets/movieclub_entertained.jpeg'
+import MovieClubIcon from '@/components/movieClubUI/MovieClubIcon.vue'
 
-const router = useRouter();
-const userStore = useUserStore();
-const loading = ref(false);
-const error = ref('');
-const loginMethod = ref<string | null>('sms');
+const route = useRoute()
+const router = useRouter()
+const user = useUserStore()
+const isDev = import.meta.env.DEV
+const DevLoginPicker = import.meta.env.DEV ? defineAsyncComponent(() => import('@/components/club/DevLoginPicker.vue')) : null
+const method = ref<'sms' | 'email'>(import.meta.env.DEV ? 'email' : 'sms')
+const email = ref('')
+const password = ref('')
+const phone = ref('')
+const code = ref('')
+const codeSent = ref(false)
+const loading = ref(false)
+const error = ref('')
+const destination = computed(() => authRedirect(route.query.redirect))
+const signupLink = computed(() => {
+	const target = router.resolve(destination.value)
+	const invite = target.name === 'join' && typeof target.params.code === 'string' ? target.params.code : null
+	return {name: 'signup', query: invite
+		? {intent: 'join', code: invite, redirect: destination.value}
+		: {redirect: route.query.redirect ? destination.value : undefined}}
+})
 
-// For email/password login
-const credentials = ref({
-	email: "",
-	password: ""
-});
+function switchMethod() {
+	method.value = method.value === 'sms' ? 'email' : 'sms'
+	codeSent.value = false
+	code.value = ''
+	error.value = ''
+}
 
-// For SMS login
-const sms = ref({
-	phone: '',
-	otp: ''
-});
-const smsStep = ref(1);
-
-const selectMethod = (method: 'email' | 'sms') => {
-	loginMethod.value = method;
-	error.value = '';
-};
-
-// Email login handler
-const handleEmailLogin = async () => {
-	error.value = '';
-	loading.value = true;
+async function logIn(task: () => Promise<void>) {
+	if (loading.value) return
+	loading.value = true
+	error.value = ''
 	try {
-		await userStore.loginEmail(credentials.value.email, credentials.value.password);
-		await router.replace("/");
-	} catch (err: any) {
-		error.value = err.message;
+		await task()
+	} catch (err) {
+		error.value = authMessage(err, 'Couldn’t log in.')
 	} finally {
-		loading.value = false;
+		loading.value = false
 	}
-};
+}
 
-// SMS: Request OTP after validating and formatting phone number
-const requestOtp = async () => {
-	error.value = '';
-	try {
-		const formattedPhone = formatPhoneNumber(sms.value.phone);
-		await userStore.sendOtp(formattedPhone);
-		smsStep.value = 2;
-	} catch (err: any) {
-		error.value = err.message;
-	}
-};
+function logInWithEmail(address: string, secret: string) {
+	return logIn(async () => {
+		await user.loginEmail(address, secret)
+		await router.replace(destination.value)
+	})
+}
 
-// SMS: Verify OTP
-const verifyOtp = async () => {
-	error.value = '';
-	try {
-		const formattedPhone = formatPhoneNumber(sms.value.phone);
-		await userStore.verifySmsOtp(formattedPhone, sms.value.otp);
-		await router.replace("/");
-	} catch (err: any) {
-		error.value = err.message;
-	}
-};
-
-// Utility: Validate and format phone number
-const formatPhoneNumber = (phone: string): string => {
-	// Remove non-digit characters
-	const digits = phone.replace(/\D/g, '');
-	if (digits.length !== 10) {
-		throw new Error('Please provide a valid 10-digit phone number.');
-	}
-	return `+1${digits}`;
-};
-
-// Back button handler resets the selection state and SMS step
-const backToSelection = () => {
-	loginMethod.value = null;
-	smsStep.value = 1;
-	error.value = '';
-};
+function submitSms() {
+	return logIn(async () => {
+		const digits = phone.value.replace(/\D/g, '')
+		if (digits.length !== 10) throw new Error('Please provide a valid 10-digit phone number.')
+		if (!codeSent.value) {
+			await user.sendOtp(`+1${digits}`)
+			codeSent.value = true
+			return
+		}
+		await user.verifySmsOtp(`+1${digits}`, code.value)
+		await router.replace(destination.value)
+	})
+}
 </script>

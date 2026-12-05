@@ -13,23 +13,21 @@ const CACHE_EXPIRY_SECONDS = 3600
 // Refresh 5 minutes before expiration (in milliseconds)
 const REFRESH_BUFFER_MS = 5 * 60 * 1000
 
+// users.headshot_url holds the path ("/storage/v1/object/authenticated/<bucket>/<path>"); older rows
+// may hold the full URL (https://<project>.supabase.co/storage/v1/object/authenticated/...).
+const AUTHENTICATED_PATH = /\/storage\/v1\/object\/authenticated\/([^/?#]+)\/([^?#]+)/
+
 /**
- * Parse an authenticated Supabase storage URL to extract bucket and path
- * Expected format: https://<project>.supabase.co/storage/v1/object/authenticated/<bucket>/<path>
+ * Parse an authenticated Supabase storage URL, whole or just its path, to extract bucket and path
  */
 function parseAuthenticatedUrl(url: string): { bucket: string; path: string } | null {
+  const match = url.match(AUTHENTICATED_PATH)
+  if (!match) return null
   try {
-    const urlObj = new URL(url)
-    const pathMatch = urlObj.pathname.match(/\/storage\/v1\/object\/authenticated\/([^/]+)\/(.+)/)
-    if (pathMatch) {
-      return {
-        bucket: pathMatch[1],
-        path: pathMatch[2]
-      }
-    }
-    return null
+    return { bucket: match[1], path: decodeURIComponent(match[2]) }
   } catch {
-    return null
+    // A "%" that isn't an escape belongs to the file name.
+    return { bucket: match[1], path: match[2] }
   }
 }
 
