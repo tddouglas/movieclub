@@ -77,3 +77,25 @@ The design handoff is not in the repo. Copy it from `~/Downloads/movieclub/desig
 ## 8. Agent config (optional)
 
 To carry over the personal agent setup, copy `~/.omp/agent/AGENTS.md` and the `~/.omp/agent/rules/` folder.
+
+## Mac Mini (1Password service account)
+
+The Mac Mini gets its secrets from 1Password, vault `Mac-Mini`, item `MovieClub Env Secrets`. The Mini never signs in to 1Password. It uses the `op-mini` wrapper, which calls `op` with a read-only service account token: it can read secrets but not change them.
+
+`supabase/functions/.env.mini` holds only references. Local Supabase keys still come from `supabase start` into `.env.development.local`, as in step 5. From the repo root:
+
+```sh
+supabase start
+npm run functions:mini
+npm run dev
+```
+
+`npm run functions:mini` serves the Edge Functions with `TMDB_READ_TOKEN` resolved by `op-mini inject` through a pipe, never written to disk.
+
+To add a secret, add the field to the item in 1Password and a reference line to `supabase/functions/.env.mini`.
+
+`SUPABASE_DB_PASSWORD` is in the item for `supabase db push` and `supabase link`. The CLI reads it from the environment, so pass it inline:
+
+```sh
+SUPABASE_DB_PASSWORD="$(op-mini read 'op://Mac-Mini/MovieClub Env Secrets/SUPABASE_DB_PASSWORD')" supabase db push
+```

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "functions:mini": "bash -c 'supabase functions serve --env-file <(op-mini inject -i supabase/functions/.env.mini)'"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.48.1",
