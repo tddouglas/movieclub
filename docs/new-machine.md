@@ -31,9 +31,9 @@ The SSH URL needs a GitHub SSH key on the machine. Without one, use the HTTPS UR
 supabase start
 ```
 
-The first start on a fresh Docker volume applies `supabase/migrations/` and the seed data (`supabase/seed.sql`). If the seed accounts are missing, or to get a clean seeded database at any time, run `supabase db reset`. The local API runs on port 54331 (`api.port` in `supabase/config.toml`), the database on 54322, Studio on 54323 and the email inbox (Mailpit) on 54324.
+The first start on a fresh Docker volume applies `supabase/migrations/` and the seed data (`supabase/seed.sql`). If the seed accounts are missing, or to get a clean seeded database at any time, run `supabase db reset`. After pulling new migrations, apply them to an existing local database with `supabase migration up` (`db reset` also works but wipes your local data). The local API runs on port 54331 (`api.port` in `supabase/config.toml`), the database on 54322, Studio on 54323 and the email inbox (Mailpit) on 54324.
 
-`supabase start` prints the local keys. To print them again later, run `supabase status` (or `supabase status -o env`).
+`supabase start` prints the local keys. To print them again later, run `supabase status` (or `supabase status -o env`). The local stack publishes the database (54322), the API (54331) and Studio (54323) on all network interfaces, and Studio has no login. Use it for seed data only, never for a copy of production data: on a laptop or the Mini, the LAN or Tailscale can reach it.
 
 ## 4. Create the env files
 
@@ -51,12 +51,12 @@ printf 'VITE_SUPABASE_URL=http://127.0.0.1:54331\nVITE_SUPABASE_PUBLISHABLE_KEY=
   "$(supabase status -o env | sed -n 's/^PUBLISHABLE_KEY="\(.*\)"$/\1/p')" > .env.development.local
 ```
 
-Optional: `.env` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the production project. Only `npm run build` and `npm run preview` read it; production itself gets these two values from the Vercel project settings. `npm run dev` reads `.env` too, but `.env.development.local` overrides it. If that file is missing, `npm run dev` would talk to production, so check it exists. Do not put `SUPABASE_DB_PASSWORD` or `TMDB_READ_TOKEN` in `.env`: nothing in the repo reads them from there. The Edge Functions read `TMDB_READ_TOKEN` from the `--env-file` below (locally) or from `supabase secrets` (production).
+Optional: `.env` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the production project. Only `npm run build` and `npm run preview` read it; production itself gets these two values from the Vercel project settings. `npm run dev` reads `.env` too, but `.env.development.local` overrides it. If that file is missing, `npm run dev` would talk to production, so check it exists. Never put `SUPABASE_DB_PASSWORD` in `.env`, in any other `.env*` file or anywhere else in the repo: it opens the whole production database and ignores row-level security, so one leaked copy (for example from a dev server that is reachable over the network) is a full breach. Do not put `TMDB_READ_TOKEN` there either: nothing in the repo reads it from `.env`. The Edge Functions read `TMDB_READ_TOKEN` from the `--env-file` below (locally) or from `supabase secrets` (production).
 
 Rules:
 
 - `TMDB_READ_TOKEN` is server-side only. Never prefix it with `VITE_`.
-- `SUPABASE_DB_PASSWORD` stays out of the frontend and out of the repo. It is only needed for `supabase link` and `supabase db push` (step 7).
+- `SUPABASE_DB_PASSWORD` stays out of the frontend, out of `.env` and out of the repo. It is only needed for `supabase link`, dumps and `db push` (step 7). Supply it per command: `op run --env-file=supabase/.env.release.mini -- <command>` (`op-mini run …` on the Mac Mini) reads it from 1Password into that command's environment, or type it when the CLI asks.
 
 ## 5. Run the app
 
@@ -65,9 +65,11 @@ Separate terminals, from the repo root:
 | Terminal | Command | Purpose |
 |---|---|---|
 | 1 | `supabase functions serve --env-file supabase/functions/.env` | Edge Functions (`tmdb`, `letterboxd-sync`). On the Mac Mini: `npm run functions:mini`. |
-| 2 | `npm run dev` | Vite dev server. Open the URL it prints (port 5173). |
+| 2 | `npm run dev` | Vite dev server. Open the URL it prints (port 5173). It listens on localhost only (see below). |
 
 In development, the login page has a "Log in as…" list of the seed accounts (`<name>@local.test`). Pick one to log in; no SMS or password is needed. Production login is unchanged. Emails the local auth sends (invites, magic links) show up in Mailpit at http://127.0.0.1:54324.
+
+The dev server listens on localhost only. To open it from another device, for example a phone over Tailscale, run `npm run dev -- --host`, and only on a network you trust: anyone who can reach port 5173 can load the app and the files the dev server serves. The device also has to reach the Supabase URL in `.env.development.local`; `127.0.0.1` there means the device itself.
 
 ## 6. Verify the setup
 
@@ -77,19 +79,21 @@ Run these from the repo root. Each takes seconds to a minute.
 |---|---|---|
 | Types | `npx vue-tsc -p tsconfig.app.json --noEmit` | Exit 0 |
 | Build | `npm run build` | Exit 0. It runs `vue-tsc` then `vite build`; it does not need any env file. |
-| Database tests | `supabase test db` | `Files=8`, `Tests=287`, `Result: PASS`. The 8 files are 6 pgTAP tests plus `legacy_check.sql` and `legacy_fixture.sql` (manual legacy-migration helpers, not pgTAP). The count is from the last run; check it on yours. |
+| Database tests | `supabase test db` | `Files=9`, `Tests=336`, `Result: PASS`. The 9 files are 7 pgTAP tests plus `legacy_check.sql` and `legacy_fixture.sql` (manual legacy-migration helpers, not pgTAP). The count is from the last run; check it on yours. |
 | App | Open the dev URL, use "Log in as… Tyler" | The home page loads with THE Movie Club's open ballot. |
 
 ## 7. Link the Supabase project (optional)
 
-Only needed on a machine that will ship to production (`docs/production-push.md` uses `--linked`). Local development, the tests and the Edge Functions do not need it. Skip it on the Mac Mini.
+Only needed on a machine that will ship to production: the commands in `docs/production-push.md` use `--remote`, which targets the linked project. Local development, the tests and the Edge Functions do not need it. The Mac Mini ships too; it links through 1Password (see the Mac Mini section).
+
+On a laptop:
 
 ```sh
 supabase login
 supabase link --project-ref pfzjqlnqszkkvaqonyge
 ```
 
-`link` does not change the remote database; it writes `supabase/.temp/` (gitignored). Do not run `db push` from a new machine until you have read `docs/production-push.md`.
+`link` does not change the remote database; it writes `supabase/.temp/` (gitignored). If it asks for the database password, take it from your password manager; never put it in `.env`. Do not run `db push` from a new machine until you have read `docs/production-push.md`.
 
 ## 8. Design handoff (optional)
 
@@ -103,7 +107,7 @@ To carry over the personal agent setup, copy `~/.omp/agent/AGENTS.md` and the `~
 
 The Mac Mini gets its secrets from 1Password, vault `Mac-Mini`, item `MovieClub Env Secrets`. The Mini never signs in to 1Password. It uses the `op-mini` wrapper, which calls `op` with a read-only service account token: it can read secrets but not change them.
 
-On the Mini you need only `.env.development.local` (step 4). `supabase/functions/.env` is not used: the Edge Function secret comes from 1Password. `.env` is optional, as on any machine.
+For local development you need only `.env.development.local` on the Mini (step 4). `supabase/functions/.env` is not used: the Edge Function secret comes from 1Password. `.env` is optional, as on any machine.
 
 `supabase/functions/.env.mini` holds only references. Local Supabase keys still come from `supabase start` into `.env.development.local`, as in steps 3 and 4. From the repo root:
 
@@ -118,8 +122,12 @@ npm run dev
 
 To add a secret, add the field to the item in 1Password and a reference line to `supabase/functions/.env.mini`.
 
-The Mini is not used for production pushes. `SUPABASE_DB_PASSWORD` is in the item for `supabase link` only, in case you decide to link the Mini (`link` also needs `supabase login` or `SUPABASE_ACCESS_TOKEN`). The CLI reads the password from the environment, so pass it inline and never print it:
+After `git pull` on the Mini, run `supabase migration up` so its local database gets the new migrations (`supabase db reset` rebuilds it from scratch). The dev server listens on localhost only; to test from a phone over Tailscale, run `npm run dev -- --host` (step 5).
+
+The Mini is a ship machine. It runs the production release (`docs/production-push.md`) with its own credentials from the same item, never with values copied from the laptop. `supabase/.env.release.mini` holds only references to `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`. Every release command runs as `op-mini run --env-file=supabase/.env.release.mini -- <command>`, so the values exist only in that command's environment: masked in its output and never written to disk. Link the Mini once, from the repo root:
 
 ```sh
-SUPABASE_DB_PASSWORD="$(op-mini read 'op://Mac-Mini/MovieClub Env Secrets/SUPABASE_DB_PASSWORD')" supabase link --project-ref pfzjqlnqszkkvaqonyge
+op-mini run --env-file=supabase/.env.release.mini -- supabase link --project-ref pfzjqlnqszkkvaqonyge
 ```
+
+Before the first release the owner adds a `SUPABASE_ACCESS_TOKEN` field to the item (and `VERCEL_TOKEN`, if you want Vercel CLI checks). The Mini also needs Docker running, `psql` and `pg_dump` (libpq) on PATH, and its own `gh auth login` for merging. A tool being installed does not mean the Mini has its credential: `supabase`, `gh` and `vercel` can all be on PATH without a login or token, so the release checks each login. The release's restore rehearsal (step 4) never runs on the Mini's own Docker or dev stack, or on the laptop's: it needs a separate, isolated environment (`docs/production-push.md`, step 4a). The token scopes, the checks and the exact commands are in `docs/production-push.md`, "Running from the Mac Mini".

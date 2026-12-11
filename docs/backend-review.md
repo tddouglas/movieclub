@@ -6,7 +6,7 @@ Review of the multi-club migrations (`supabase/migrations/20261128000000` to `20
 
 | ID | Severity | Finding | Status | Test |
 |---|---|---|---|---|
-| B1 | Blocker | `join_club` restores the removed admin role when a removed admin rejoins | Fixed. A rejoining member comes back as `member`. | `review_regressions.test.sql` (B1) |
+| B1 | Blocker | `join_club` restores the removed admin role when a removed admin rejoins | Fixed. A removed member can't rejoin with the invite code: `update_member` sets `club_members.removed_at` and `join_club` refuses the membership until an admin adds them back from the Admin page (`update_member` with `active = true`, which clears it). A legacy inactive member (no `removed_at`) who rejoins comes back as a plain `member`. | `review_regressions.test.sql` (B1), `release_hardening.test.sql` |
 | B2 | Blocker | New tables are open to `anon` between migration 000000 and 000001 | Fixed. RLS is enabled and anon/authenticated privileges are revoked inside 000000. `lock_timeout` is 10 s. | None committed. Checked by hand with `supabase db reset --version`. |
 | S1 | Should fix | RSVP writes allowed on past sessions, so a late RSVP rewrites attendance | Fixed. `is_upcoming_session` gates the three RSVP policies (000001). | `review_regressions.test.sql` (S1) |
 | S2 | Should fix | Headshots bucket readable by any signed-in user; `headshot_url` writable by the client | Fixed. Storage read limited to clubmates. The users update grant no longer includes `headshot_url`. Photos are set through `set_my_headshot`. | `review_regressions.test.sql` (S2) |
