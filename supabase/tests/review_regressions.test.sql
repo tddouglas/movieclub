@@ -1,7 +1,7 @@
 -- Regression tests for the pre-push schema review. Run with `supabase test db`.
 -- Self-contained: builds its own users, clubs and films and rolls back.
 --
---   B1  a removed admin rejoins as a member       S1  RSVPs only until the screening
+--   B1  a removed admin stays out of the club    S1  RSVPs only until the screening
 --   S2  headshots for clubmates only              S4  objects created later are closed to anon
 --   N1  audit table for the dropped user columns  N2  break_tie only on the latest ballot
 --   N3  reviews unique per member and URL         N5  pg_cron history is purged
@@ -55,7 +55,7 @@ do $$ begin perform public.join_club(current_setting('t.code_r')); perform publi
 set local request.jwt.claims to '{"sub": "00000000-0000-4000-9000-000000000004", "role": "authenticated"}';
 do $$ begin perform public.join_club(current_setting('t.code_r')); perform public.join_club(current_setting('t.code_t')); end; $$;
 
--- B1: a removed admin comes back as a member -------------------------------------
+-- B1: a removed admin stays out; a legacy inactive admin rejoins as a member -------
 
 set local request.jwt.claims to '{"sub": "00000000-0000-4000-9000-000000000001", "role": "authenticated"}';
 do $$
@@ -74,17 +74,21 @@ select is(
 
 set local request.jwt.claims to '{"sub": "00000000-0000-4000-9000-000000000004", "role": "authenticated"}';
 select is(public.is_club_member(current_setting('t.club_r')::uuid), false, 'the removed admin is out of the club');
-do $$ begin perform public.join_club(current_setting('t.code_r')); end; $$;
-select is(public.is_club_admin(current_setting('t.club_r')::uuid), false, 'a removed admin who rejoins is a member, not an admin');
+select throws_ok(
+	$$ select public.join_club(current_setting('t.code_r')) $$,
+	'42501', 'An admin removed you from this club. Ask them to add you back.',
+	'a removed admin cannot rejoin with the invite code'
+);
 select throws_ok(
 	$$ select public.update_member(current_setting('t.club_r')::uuid, '00000000-0000-4000-9000-000000000001', 'member', false, null) $$,
-	'42501', 'Only a club admin can do that.',
+	'42501', 'You are not a member of this club.',
 	'and cannot remove the admin who removed them'
 );
 
 -- The data step keeps legacy admin = true, active = false users in this state.
+-- The old app never recorded a removal, so they have no removed_at.
 reset role;
-update public.club_members set role = 'admin', active = false
+update public.club_members set role = 'admin', active = false, removed_at = null
 	where club_id = current_setting('t.club_r')::uuid and user_id = '00000000-0000-4000-9000-000000000004';
 
 set local role authenticated;
@@ -94,7 +98,7 @@ select is(
 	(select role from public.club_members
 		where club_id = current_setting('t.club_r')::uuid and user_id = '00000000-0000-4000-9000-000000000004'),
 	'member',
-	'join_club resets a stored admin role when it reactivates a membership'
+	'join_club resets a stored admin role when it reactivates a legacy membership'
 );
 
 set local request.jwt.claims to '{"sub": "00000000-0000-4000-9000-000000000001", "role": "authenticated"}';
@@ -258,8 +262,8 @@ select is(
 );
 select is(
 	(select count(*)::integer from storage.objects where bucket_id = 'assets' and name = 'regress-chart.png'),
-	1,
-	'the assets bucket stays open to signed-in users'
+	0,
+	'the legacy assets bucket is closed to signed-in users'
 );
 
 -- N3 and own-row writes: reviews are unique per member and URL ----------------------

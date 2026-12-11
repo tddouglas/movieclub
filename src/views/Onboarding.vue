@@ -7,7 +7,7 @@
 			<form class="mt-7 space-y-4" @submit.prevent="saveName">
 				<div>
 					<label for="onboarding-name" class="mc-field-label">Your name</label>
-					<input id="onboarding-name" v-model.trim="name" class="mc-input" autocomplete="name" required>
+					<input id="onboarding-name" v-model.trim="name" class="mc-input" autocomplete="name" maxlength="60" required>
 				</div>
 				<p v-if="error" role="alert" class="mc-error"><MovieClubIcon name="alert" :size="16"/>{{ error }}</p>
 				<button type="submit" class="mc-btn mc-btn--primary w-full sm:w-auto" :disabled="busy">Continue</button>

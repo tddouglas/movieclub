@@ -60,8 +60,8 @@ insert into public.rsvps (session_id, user_id, status) values
 insert into public.sleep_log (session_id, user_id, logged_by) values
 	('d0000000-0000-4000-f000-000000000003', '00000000-0000-4000-d000-000000000001', '00000000-0000-4000-d000-000000000002');
 insert into public.reviews (user_id, movie_id, body, rating, watched_on, source_url) values
-	('00000000-0000-4000-d000-000000000001', 'd0000000-0000-4000-b000-000000000001', 'Earlier', 3, current_date - 10, 'https://example.test/stats/earlier'),
-	('00000000-0000-4000-d000-000000000001', 'd0000000-0000-4000-b000-000000000003', 'Most recent', 4.5, current_date - 8, 'https://example.test/stats/latest');
+	('00000000-0000-4000-d000-000000000001', 'd0000000-0000-4000-b000-000000000001', 'Earlier', 3, current_date - 10, 'https://letterboxd.com/stats_a1/film/first-film/'),
+	('00000000-0000-4000-d000-000000000001', 'd0000000-0000-4000-b000-000000000003', 'Most recent', 4.5, current_date - 8, 'https://letterboxd.com/stats_a1/film/latest-film/');
 
 select ok(not has_function_privilege('anon', 'public.member_stats(uuid,uuid)', 'execute'), 'anon cannot execute member_stats');
 

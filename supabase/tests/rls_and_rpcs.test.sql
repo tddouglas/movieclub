@@ -6,7 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(130);
+select plan(131);
 
 -- Fixtures (as postgres) -------------------------------------------------------
 
@@ -99,7 +99,7 @@ select is(
 	1,
 	'the creator is first in rotation'
 );
-select matches(current_setting('t.code_a'), '^[A-Z0-9]{8}$', 'clubs get an 8-character invite code');
+select matches(current_setting('t.code_a'), '^[2-9A-HJ-NP-Z]{12}$', 'clubs get a 12-character invite code');
 
 set local request.jwt.claims to '{"sub": "00000000-0000-4000-b000-0000000000a2", "role": "authenticated"}';
 
@@ -737,11 +737,23 @@ select is(
 	0,
 	'removed members lose access to the club'
 );
-select lives_ok($$ select public.join_club(current_setting('t.code_a2')) $$, 'a removed member can rejoin with the current code');
+select throws_ok(
+	$$ select public.join_club(current_setting('t.code_a2')) $$,
+	'42501', 'An admin removed you from this club. Ask them to add you back.',
+	'a removed member cannot rejoin with the current code'
+);
+
+set local request.jwt.claims to '{"sub": "00000000-0000-4000-b000-0000000000a1", "role": "authenticated"}';
+select lives_ok(
+	$$ select public.update_member(current_setting('t.club_a')::uuid, '00000000-0000-4000-b000-0000000000a3', 'member', true, null) $$,
+	'an admin can add a removed member back'
+);
+
+set local request.jwt.claims to '{"sub": "00000000-0000-4000-b000-0000000000a3", "role": "authenticated"}';
 select is(
 	(select count(*)::integer from public.polls where club_id = current_setting('t.club_a')::uuid),
 	2,
-	'rejoining restores access'
+	'being added back restores access'
 );
 
 set local request.jwt.claims to '{"sub": "00000000-0000-4000-b000-0000000000c1", "role": "authenticated"}';

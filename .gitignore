@@ -27,6 +27,8 @@ stored_queries/
 
 # DB Assist functions
 dbbackup/
+backup-*.sql
+*.dump
 
 #Assets
 supabase_assets/*

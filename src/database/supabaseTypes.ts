@@ -41,6 +41,7 @@ export type Database = {
 					club_id: string
 					club_title: string | null
 					joined_at: string
+					removed_at: string | null
 					role: string
 					rotation_position: number | null
 					user_id: string
@@ -50,6 +51,7 @@ export type Database = {
 					club_id: string
 					club_title?: string | null
 					joined_at?: string
+					removed_at?: string | null
 					role?: string
 					rotation_position?: number | null
 					user_id: string
@@ -59,6 +61,7 @@ export type Database = {
 					club_id?: string
 					club_title?: string | null
 					joined_at?: string
+					removed_at?: string | null
 					role?: string
 					rotation_position?: number | null
 					user_id?: string
@@ -926,6 +929,7 @@ export type Database = {
 					club_id: string
 					club_title: string | null
 					joined_at: string
+					removed_at: string | null
 					role: string
 					rotation_position: number | null
 					user_id: string
@@ -937,6 +941,7 @@ export type Database = {
 					isSetofReturn: true
 				}
 			}
+			shares_active_club_with: { Args: { user_id: string }; Returns: boolean }
 			shares_club_with: { Args: { user_id: string }; Returns: boolean }
 			shuffle_rotation: {
 				Args: { club_id: string }
@@ -945,6 +950,7 @@ export type Database = {
 					club_id: string
 					club_title: string | null
 					joined_at: string
+					removed_at: string | null
 					role: string
 					rotation_position: number | null
 					user_id: string
@@ -998,6 +1004,7 @@ export type Database = {
 					club_id: string
 					club_title: string | null
 					joined_at: string
+					removed_at: string | null
 					role: string
 					rotation_position: number | null
 					user_id: string

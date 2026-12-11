@@ -8,7 +8,7 @@
 			<form class="mt-8 space-y-4" @submit.prevent="signUp">
 				<div>
 					<label for="signup-name" class="mc-field-label">Your name</label>
-					<input id="signup-name" v-model.trim="name" class="mc-input" autocomplete="name" required>
+					<input id="signup-name" v-model.trim="name" class="mc-input" autocomplete="name" maxlength="60" required>
 				</div>
 				<div>
 					<label for="signup-email" class="mc-field-label">Email</label>
