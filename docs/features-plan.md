@@ -26,7 +26,7 @@ Historical build plan; the codebase is the source of truth.
 | Notifications | In-app only: bell + unread feed. |
 | Letterboxd | Reviews from the member's public RSS feed (`https://letterboxd.com/<user>/rss/`). Watchlist from an uploaded Letterboxd CSV export (`watchlist.csv`). |
 | Nav | Handoff tabs: **Club, Ballot, Schedule, Stats**. Club History + Members fold into Club and Stats. |
-| TMDB | `TMDB_READ_TOKEN` in `.env`; used only by an Edge Function. |
+| TMDB | `TMDB_READ_TOKEN` in `supabase/functions/.env` locally (Mac Mini: `supabase/functions/.env.mini` via `op-mini`) and `supabase secrets` in production; used only by an Edge Function. |
 | Rotation | Random rotation per club, admin can reorder/reshuffle. |
 | Fell asleep | Any member can log it for anyone; the logger or the subject can delete it. |
 | Deadlines | Ballots auto-close at `closes_at` via pg_cron; nominator/admin can close early. |
