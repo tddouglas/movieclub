@@ -21,7 +21,7 @@ Review findings and the data-step messages: `docs/backend-review.md`. Feature de
 ## How the release is ordered
 
 - **Production stays read-only until the backup has been restored.** The owner's resume (step 0) is the only change before that. Steps 1 to 4b read production, take dumps and restore them in an isolated rehearsal environment, which you prepare (4a) before the resume. The first production changes come in 4c. If the project is paused, no isolated environment is available or the backup does not restore, stop.
-- **Production is exposed until 4c.** From the resume to 4c, prod runs the legacy schema with sign-ups on. The publishable key is in today's JavaScript bundle, and with it anyone can call `finalize_poll_close` (`SECURITY DEFINER`, granted to `anon`). Any signed-in user can rewrite polls, votes and sessions. So do steps 0 to 4c in one go, and don't resume the project days ahead. 4c switches sign-ups off and closes the anonymous hole; sign-ups stay off until step 13.
+- **Production is exposed until 4c.** From the resume to 4c, prod runs the legacy schema with sign-ups on. The publishable key is in today's JavaScript bundle, and with it anyone can call `finalize_poll_close` (`SECURITY DEFINER`, granted to `anon`). Any signed-in user can rewrite polls, votes and sessions. So do steps 0 to 4c in one go, and don't resume the project days ahead. 4c switches sign-ups off and closes the anonymous hole. Sign-ups stay off until step 13, which is the recommendation. The owner may instead keep them on through the release, accepting the legacy-schema risk: anyone who can sign up could then rewrite polls, votes and sessions until the push replaces the legacy policies. That choice is the owner's, and it is recorded in `$BK/notes.txt` with the date.
 - **The legacy site breaks at the push.** `20261128000000` drops `users.admin`, `users.ordering`, the legacy views and `finalize_poll_close`, which the frontend on `main` uses. From the push (step 9) until the new frontend is live (step 12), production is broken, and reverting the frontend does not help. This is the window. Everything that can be staged or checked is done before it, so keep it short: a few minutes of checks, then merge.
 - **Settings and functions go before the push**, so the new frontend works the moment the schema changes: Auth settings (step 5), Edge Functions and the TMDB secret (step 6).
 
@@ -44,7 +44,7 @@ Rules for the whole release:
 | 1 | Set up this machine | Operator | No | An access check fails |
 | 2 | Preflight | Operator, Owner | No (read-only) | A "stop" in the tables |
 | 3 | Back up | Operator, Owner | No (read-only) | A dump fails, a file is empty or the counts differ |
-| 4 | Verify the backup in isolation, then lock down | Owner, Operator | Only 4c: sign-ups off, grants | No isolated environment, the backup does not restore, or a difference you can't explain |
+| 4 | Verify the backup in isolation, then lock down | Owner, Operator | Only 4c: sign-ups off (or the recorded choice to keep them on), grants | No isolated environment, the backup does not restore, or a difference you can't explain |
 | 5 | Auth settings, Cron | Owner | Auth settings, one extension | |
 | 6 | Deploy functions, set the TMDB secret | Operator | Edge Functions, one secret | An unauthenticated call is not `401` |
 | 7 | Record migration history, dry run | Operator | History table only | The dry run lists anything but the seven |
@@ -94,6 +94,16 @@ pg() { rel sh -c 'PGPASSWORD="$SUPABASE_DB_PASSWORD" exec psql "$(cat supabase/.
 ```
 
 `rel` needs the `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` fields in the 1Password item (see "One-time setup" under "Running from the Mac Mini"). A laptop without 1Password: run `supabase login` once, define `rel() { "$@"; }`, and for `pg` set the password for this shell only (`read -rs SUPABASE_DB_PASSWORD; export SUPABASE_DB_PASSWORD`). Never keep it in `.env`.
+
+Laptop with the 1Password app (how the release ran). Run `supabase login` once. The CLI keeps the access token, so the env file needs only the database password. Replace the `rel` line above with this one:
+
+```sh
+rel() { op run --env-file=<(printf 'SUPABASE_DB_PASSWORD=op://Mac-Mini/MovieClub Env Secrets/SUPABASE_DB_PASSWORD\n') -- "$@"; }   # laptop: one-line env file, no access token
+```
+
+Don't put `SUPABASE_ACCESS_TOKEN` into this file. The Mini's item has no such field until the owner adds it (One-time setup under "Running from the Mac Mini"), and a reference to a missing field makes `op run` fail.
+
+1Password's desktop integration asks for approval once per terminal session (tied to the tty; it expires after 10 minutes idle and 12 hours at most). A command without a terminal, such as an agent's bash call, has no session, so each `op` call prompts again. Run every `op`-backed command from one terminal pane. For example, `tern split @focused right --keep-open -- zsh`, then send each command with `tern run <block> '<command> > log; echo rc=$? >> log'` and read the log.
 
 Link the repo and check every capability before the window, not during it:
 
@@ -327,7 +337,7 @@ grep -c '^CREATE TABLE' "$BK/schema.sql"         # 7 on a prod that matches the 
 git status --short                               # nothing from dbbackup/ may show up
 ```
 
-What the dumps hold: the public schema, and the data of every non-managed schema, including the `auth` and `storage` rows. What they do not hold: the Auth trigger, Storage policies, the Realtime publication, extensions and cron jobs (`20260515000000_remote_baseline.sql` lines 471 to 486 recreate the first three), the migration history (unless dumped above), Storage files, passwords of custom roles, and every Auth, Edge Function and Vercel setting.
+What the dumps hold: the public schema, and the data of every non-managed schema, including the `auth` and `storage` rows. The Realtime publication and its tables are in `schema.sql`. What they do not hold: the Auth trigger, Storage policies, extensions and cron jobs (`20260515000000_remote_baseline.sql` lines 471 to 473 and 478 to 484 recreate the first two), the migration history (unless dumped above), Storage files, passwords of custom roles, and every Auth, Edge Function and Vercel setting.
 
 ### 3b. Storage files
 
@@ -372,14 +382,29 @@ Why a dev stack is not allowed. A local Supabase stack publishes its database (5
 
 What the environment must be. All of it, set up by the owner or operator before any backup file goes in:
 
-- A disposable virtual machine (or an equivalent sandbox) with its own Docker daemon and its own clone of the repo at the release commit. Not the host's Docker, and not the host's clone.
+- A disposable virtual machine (or an equivalent sandbox) with its own Docker daemon and its own clone of the repo at the release commit. Not the host's Docker, and not the host's clone. The container alternative below is the one accepted exception to the Docker rule.
 - No inbound network connectivity: nothing on the host's network interfaces, the LAN or Tailscale can reach any port inside it. The owner's console (the hypervisor window) is the only way in, and files go in through that channel (a shared folder or an attached disk image), not over a network port.
 - No production credentials inside: no 1Password, no `SUPABASE_*` variables, no `supabase login`, no `supabase link`, and none of the `rel`, `q` and `pg` helpers. It needs only the Supabase CLI 3.5.0, `psql`, `jq`, `git` and `diff`.
 - Outbound access only for setup (cloning the repo, pulling Docker images). Do that first, run `supabase start` once so the images are pulled, then cut the network if the hypervisor allows it.
 
-Check the isolation before any backup file enters it. From the host, and from another machine on the LAN or Tailscale, a connection to the environment's address on 54322, 54323 and 54331 must fail (for example `nc -vz -w 3 <address> 54322`). If the environment has no network address at all, the owner says so. Write the result in `$BK/notes.txt`. If a check passes, or you can't run it, the environment is not isolated: stop.
+Check the isolation before any backup file enters it. For a VM or sandbox: from the host, and from another machine on the LAN or Tailscale, a connection to the environment's address on 54322, 54323 and 54331 must fail (for example `nc -vz -w 3 <address> 54322`). If the environment has no network address at all, the owner says so. Write the result in `$BK/notes.txt`. If a check passes, or you can't run it, the environment is not isolated: stop. For containers, use the checks below.
 
-Then copy in only what the rehearsal needs from `$BK`: `roles.sql`, `schema.sql`, `data.sql`, `step2a-counts.txt` and `restore-counts.txt`. Not `storage/`, not `notes.txt`, nothing else. This runbook does not say any of this has been set up or run. It is a procedure for the owner and operator to carry out.
+Accepted alternative: plain Docker containers. The release rehearsal ran this way, in place of a VM. It is accepted when every check below passes. The containers run on the host's Docker daemon, so this is the one exception to the Docker rule above. Isolation comes from the network and the port settings:
+
+- A Postgres 17 container (the server version from step 2b), and the auth and storage containers from CLI 3.5.0's default images (the rehearsal used gotrue v2.199.0 and storage-api v1.103.0). The auth and storage containers create their tables in the database before the restore, because the data dump loads into them.
+- Pull the images while the network is still open. Then create the network with `docker network create --internal <name>` and attach every container to it. `--internal` gives the containers no route out.
+- No container publishes a port: no `-p`, `-P` or `--publish`. Reach the database only with `docker exec`.
+- Before any backup file goes in, run these checks and write the output in `$BK/notes.txt`. A failed check means stop.
+  - `docker port <container>` prints nothing, for every container.
+  - `docker inspect -f '{{json .HostConfig.PortBindings}}' <container>` prints `{}`, for every container.
+  - The host's listening ports are the same before the containers start and after they run: save `lsof -nP -iTCP -sTCP:LISTEN` before and after, then `diff` the two. No dev stack ports, nothing new.
+- The `nc` check above has no address to test, so the notes say that instead.
+
+Versions. Use only CLI 3.5.0's default images. A stack whose `supabase/.temp` pins older versions (for example gotrue v2.186.0 and storage-api v1.37.7) can't take the data dump: tables and columns are missing. `supabase/.temp` is gitignored, so a fresh clone of the release commit has none; don't copy one in.
+
+The CLI commands in 4b (`supabase start`, `db reset`, `db dump`, `migration`, `ql`) need the CLI's own stack, which publishes ports. In the container variant, run the same SQL through `docker exec -i <database container> psql -U postgres` in their place, take the dumps with `pg_dump` run inside that container, and write the exact commands used in `$BK/notes.txt`. The checks and exit codes stay the same.
+
+Then copy in only what the rehearsal needs from `$BK`: `roles.sql`, `schema.sql`, `data.sql`, `step2a-counts.txt` and `restore-counts.txt`. Not `storage/`, not `notes.txt`, nothing else. Files go in through the console channel (VM) or `docker cp` (containers), never through a network port. The container alternative is the one that ran in the release rehearsal; the VM procedure is for the owner and operator to carry out.
 
 A hosted scratch project is not an alternative: it would copy member data to another service and can bill. Use one only with the owner's explicit authorization.
 
@@ -404,15 +429,18 @@ A few comment lines (versions, platform defaults) are noise. Anything about tabl
 
 ```sh
 # 2. Restore (Supabase's logical restore) into an empty database, then recreate what the dumps omit:
-#    the Auth trigger, the two Storage policies and the realtime entry.
+#    the Auth trigger and the two Storage policies. The Realtime publication is already in schema.sql.
 mkdir ../migrations-held && mv supabase/migrations/*.sql ../migrations-held/
 supabase db reset --no-seed                                         # no migrations: managed schemas only
 LOCAL='postgresql://postgres:postgres@127.0.0.1:54322/postgres'     # this environment's default login, not a secret
+# roles.sql line 13 (ALTER ROLE "supabase_admin") fails as postgres ("reserved role"): restore a copy with that line commented out.
+sed 's/^ALTER ROLE "supabase_admin"/-- &/' "$R/roles.sql" > "$R/roles-restore.sql"
 psql --single-transaction --variable ON_ERROR_STOP=1 \
-  --file "$R/roles.sql" --file "$R/schema.sql" \
+  --file "$R/roles-restore.sql" --file "$R/schema.sql" \
   --command 'SET session_replication_role = replica' --file "$R/data.sql" \
   --dbname "$LOCAL"; echo "restore exit: $?"
-sed -n '471,473p;478,484p;486p' ../migrations-held/20260515000000_remote_baseline.sql \
+# Baseline lines 471-473 and 478-484: the Auth trigger and the Storage policies. Line 486 (the Realtime publication) is already in schema.sql, and running it again fails.
+sed -n '471,473p;478,484p' ../migrations-held/20260515000000_remote_baseline.sql \
   | psql --single-transaction --variable ON_ERROR_STOP=1 --dbname "$LOCAL"; echo "baseline exit: $?"
 ```
 
@@ -431,15 +459,15 @@ supabase migration up; echo "up exit: $?"
 
 Then run the two statements of step 10 against this environment's database (copy them from this runbook in the clone, with `ql <<'SQL'` instead of `q <<'SQL'`). Every `expect` must hold, and the columns that name a step 2 count must equal `step2a-counts.txt`. That rehearses the data step on the real rows. It cannot show hosted-only behavior (pg_cron privileges, who owns `supabase_realtime`, storage policy changes as `postgres`). Step 2b checked what it can, and step 9 is the first hosted run, so be ready to fix forward.
 
-When done, take out only `schema.diff` and a one-line verdict, through the console channel, and add them to `$BK/notes.txt`. Then delete the environment: the virtual machine, its virtual disk, its snapshots, and any shared folder or disk image you used to copy the files in. Check the host afterwards: no stray containers (`docker ps`), no copy of the backup files outside `$BK`, and a clean `git status`.
+When done, take out only `schema.diff` and a one-line verdict, through the console channel (VM) or `docker cp` (containers), and add them to `$BK/notes.txt`. Then delete the environment. For a VM: the virtual machine, its virtual disk, its snapshots, and any shared folder or disk image used to copy the files in. For containers: `docker rm -f` each container, `docker network rm` the network, `docker volume rm` any volume that held the data, and delete the clone with the copied files. Check the host afterwards: no stray containers (`docker ps -a`), no leftover volumes (`docker volume ls`), no copy of the backup files outside `$BK`, and a clean `git status`.
 
 ### 4c. First changes to production
 
 Only after 4a and 4b passed, and with the project still `ACTIVE_HEALTHY`.
 
-1. Owner: Authentication > Sign In / Providers, switch **off** "Allow new users to sign up". Write down the old value in `$BK/notes.txt`. Step 13 turns it back on. Until the legacy schema is gone, any account can rewrite polls, votes and sessions. With sign-ups off only existing members can sign in, and their SMS login still works.
+1. Owner: Authentication > Sign In / Providers, switch **off** "Allow new users to sign up". Write down the old value in `$BK/notes.txt`. Step 13 turns it back on. Until the legacy schema is gone, any account can rewrite polls, votes and sessions. With sign-ups off only existing members can sign in, and their SMS login still works. Switching off is the recommendation. The owner may instead keep sign-ups on through the release, accepting that risk. That is an explicit owner choice: record it in `$BK/notes.txt` with the date and the accepted risk, and skip this switch.
 2. Operator: run the "Legacy lockdown SQL" (below). `echo $?` must be 0 and the last statement must print `f`. It doesn't affect the legacy site.
-3. Add what you changed, and when, to `$BK/notes.txt`. Sign-ups stay off for the rest of the release.
+3. Add what you changed, and when, to `$BK/notes.txt`. Sign-ups stay off for the rest of the release, unless item 1 was an owner choice to keep them on.
 
 ## Step 5: Auth settings (Owner)
 
@@ -456,7 +484,7 @@ Do these after 4c and before the push. Menu names move around in the dashboard; 
 | Minimum password length | Sign In / Providers > Email | 8 or more (the local config uses 6) | Do it. Existing passwords still work. |
 | Leaked-password protection | Sign In / Providers > Email | On | Your call. Pro plan and above only. |
 | Confirm email | Sign In / Providers > Email | On | Your call. Only with custom SMTP (Authentication > Emails > SMTP Settings): the built-in sender allows 2 emails per hour for the whole project, so almost nobody could sign up. Check that the "Confirm signup" template uses `{{ .ConfirmationURL }}`, and that step 2b showed no unconfirmed email accounts. |
-| Allow new users to sign up | Sign In / Providers | Stays off. Step 13 decides. | Your call, later. |
+| Allow new users to sign up | Sign In / Providers | Off, unless the owner chose to keep it on in 4c (recorded in notes). Step 13 decides. | Your call, later. |
 | Cron | Database > Extensions | `pg_cron` enabled, if step 2b showed `available, not installed` | Do it. Then the push doesn't depend on `create extension` privileges. |
 | Legacy API keys | Project Settings > API Keys | Leave enabled | Do it. The Edge Functions read the injected `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`; Supabase retires legacy keys in early 2027, so plan that migration separately. |
 
@@ -516,7 +544,7 @@ The owner says go. All of these are true:
 
 - [ ] Step 2 had no open stop, and the decisions are recorded. Any fix it asked for was made after 4b and is in `$BK/notes.txt`.
 - [ ] The rehearsal environment was isolated (4a), the backup restored in it, its counts matched `restore-counts.txt`, and the environment has been deleted (4b). If any of that failed or was skipped, stop.
-- [ ] 4c is done (sign-ups off, lockdown run), the Auth settings are done (step 5), and both functions answer `401` without a token (step 6).
+- [ ] 4c is done (sign-ups off, or the owner's recorded choice to keep them on; lockdown run), the Auth settings are done (step 5), and both functions answer `401` without a token (step 6).
 - [ ] The project is not paused: `rel supabase projects list -o json | jq -r '.[] | select(.ref == "pfzjqlnqszkkvaqonyge") | .status'` prints `ACTIVE_HEALTHY` right now. A paused project can't take the push.
 - [ ] The final commit is on `origin/design-system-multiclub` (`git status -sb` is clean and up to date), its Vercel preview is Ready and the preview is of that commit, and `supabase test db` passed on it.
 - [ ] A pull request from `design-system-multiclub` to `main` is open: `gh pr create --base main --head design-system-multiclub --title "Multi-club release"`.
@@ -600,7 +628,7 @@ Read-only, as an existing member or admin:
 - The browser console shows no Content Security Policy violations (the release adds security headers in `vercel.json`): TMDB images, fonts and Supabase requests all load.
 - Before the club's next ballot, the Ballot screen names the nominator the rotation should pick. If the data step left polls without a nominator, the rotation continues after the last ballot that has one.
 
-Don't press "Match past films with TMDB" here. It runs the whole backfill (step 14); it is not a check.
+Don't press "Match past films with TMDB" here. It sends every unmatched film to TMDB (step 14); it is not a check.
 
 Writes, in a disposable club ("Start a club"): send a ballot (searching for a film calls the `tmdb` function, so this checks step 6 with a real token), vote from a second tab and watch the tally move without a reload (Realtime), close the ballot and see the winner, set a profile photo, replace it and clear it, and import a Letterboxd photo (calls `letterboxd-sync`). Then, signed in as a member who is not in that club, confirm they cannot open the photo's address. Remove the test club afterwards, in the SQL editor:
 
@@ -637,7 +665,7 @@ In the browser: log in, open a deep link and refresh it, check one ballot page. 
 
 Do this only after steps 11 and 12 pass.
 
-1. **Sign-ups.** Decide, then set Authentication > Sign In / Providers > "Allow new users to sign up".
+1. **Sign-ups.** Decide, then set Authentication > Sign In / Providers > "Allow new users to sign up". If the owner kept sign-ups on through the release, the switch is already on: note that in `$BK/notes.txt` and confirm the choice below.
    - On: needed for "Start a club" and for new members who join by link. Without CAPTCHA anyone can request SMS codes through the Auth API, for any number. Keep the SMS rate limit low and the +1 restriction from step 5, and watch the SMS bill. Turn CAPTCHA on once the frontend sends the token.
    - Off: the club stays closed. Add each new member in the dashboard (Authentication > Users), and they join with the link.
 2. **Invite link.** The Admin page shows the club's link. To read the code from the database, look up THE Movie Club's id and print only that club's code, once, to the screen (not through `q`, which saves output):
@@ -660,7 +688,7 @@ Do this only after steps 11 and 12 pass.
 
 ## Step 14: Follow-ups
 
-- **TMDB matching (optional).** Admin > Match past films with TMDB sends every unmatched legacy film to TMDB in one request. It skips what it can't match and creates no links for options the data step didn't link, so it does not guarantee a full backfill. Note the matched and unmatched totals and spot-check a few films. If the backlog is large and the request times out, run it again.
+- **TMDB matching (optional).** The legacy films are already backfilled: on 2026-12-14 all 53 got TMDB metadata, 52 with a TMDB id (The White Lotus, a TV episode, borrows its season's art and has no TMDB id). So Admin > Match past films with TMDB only matters for future films that don't match. It sends every unmatched film to TMDB in one request. It skips what it can't match and creates no links for options the data step didn't link, so it does not guarantee a full backfill. Note the matched and unmatched totals and spot-check a few films. If the backlog is large and the request times out, run it again.
 - **Cleanup.** Take the stable-alias entry out of the redirect list if you no longer test previews. Delete the Supabase token from the 1Password item, and the backups (`$BK` and the copy on the second machine), when you no longer need them.
 - **Later.** Drop `private.migrated_users_legacy` and `private.migrated_duplicate_sessions` once the data is verified (their comments say so). Plan CAPTCHA (frontend token plus the dashboard switch) and the move off legacy API keys. Pin the Node version under Vercel Settings > Build and Deployment.
 - **Don't let it pause again.** See step 0, item 4.
@@ -774,8 +802,8 @@ Check these before the window. Each check proves a credential, not just a tool: 
 | Need | Check | If it fails |
 |---|---|---|
 | Repo current, on the release branch | `cd ~/dev/movieclub && git pull --ff-only && git status -sb` | Pull; the Mini's local database needs `supabase migration up` after new migrations arrive. |
-| Docker running | `docker info > /dev/null` | Start the Docker runtime (OrbStack). `db dump` runs pg_dump in a container. Step 4 does not use this Docker or the Mini's dev stack. |
-| Isolated rehearsal environment | The checks of step 4a | Not available: stop at step 4. Never use the Mini's own Docker or dev stack for the restore. |
+| Docker running | `docker info > /dev/null` | Start the Docker runtime (OrbStack). `db dump` runs pg_dump in a container. Step 4 never uses the Mini's dev stack. A container rehearsal (4a) may use this Docker, if its checks pass. |
+| Isolated rehearsal environment | The checks of step 4a | Not available: stop at step 4. Never use the Mini's dev stack for the restore. |
 | `psql` and `pg_dump` (libpq) | `psql --version` | `brew install libpq`, then put `/opt/homebrew/opt/libpq/bin` on PATH in `~/.zshenv` (ssh commands read it). libpq is keg-only. |
 | `jq` | `jq --version` | Install it. |
 | Supabase token | `op-mini run --env-file=supabase/.env.release.mini -- supabase projects list` | A reference that can't be resolved means the owner has not added `SUPABASE_ACCESS_TOKEN` to the item yet. Installing the CLI does not give the Mini this credential. |
