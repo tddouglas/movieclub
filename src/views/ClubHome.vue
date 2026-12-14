@@ -28,7 +28,10 @@
 		</header>
 		<div class="grid gap-10 pt-8 md:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)] lg:gap-14">
 			<section aria-labelledby="club-members-heading">
-				<h2 id="club-members-heading" class="font-display text-title">Members</h2>
+				<div class="flex flex-wrap items-baseline justify-between gap-x-4">
+					<h2 id="club-members-heading" class="font-display text-title">Members</h2>
+					<button v-if="club.currentClub.org_chart_path" type="button" class="mc-navlink underline underline-offset-4" @click="orgChartOpen = true">Org chart</button>
+				</div>
 				<p class="mt-1 text-meta text-mc-muted">{{ members.length }} {{ members.length === 1 ? 'member' : 'members' }}</p>
 				<ul class="mt-5 divide-y divide-mc-border border-y border-mc-border">
 					<li v-for="member in members" :key="member.id" class="flex items-center gap-1">
@@ -70,12 +73,14 @@
 				<p v-else-if="!error" role="status" class="mt-5 border-t border-mc-border pt-4 text-body-s text-mc-muted">{{ overviewReady ? 'No past screenings yet.' : 'Loading past reels…' }}</p>
 			</section>
 		</div>
+		<OrgChartSheet v-if="club.currentClub.org_chart_path" :open="orgChartOpen" :path="club.currentClub.org_chart_path" :club-name="club.currentClub.name" @close="orgChartOpen = false"/>
 	</div>
 </template>
 
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue'
 import {RouterLink} from 'vue-router'
+import OrgChartSheet from '@/components/club/OrgChartSheet.vue'
 import FilmStill from '@/components/film/FilmStill.vue'
 import TypeCard from '@/components/film/TypeCard.vue'
 import MovieClubAvatar from '@/components/movieClubUI/MovieClubAvatar.vue'
@@ -89,6 +94,7 @@ import type {FilmTone, FilmVM} from '@/types/film'
 
 const club = useClubStore()
 const user = useUserStore()
+const orgChartOpen = ref(false)
 const error = ref('')
 const overviewReady = ref(false)
 const currentNominator = ref<string | null>(null)

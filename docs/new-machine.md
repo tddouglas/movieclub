@@ -33,6 +33,8 @@ supabase start
 
 The first start on a fresh Docker volume applies `supabase/migrations/` and the seed data (`supabase/seed.sql`). If the seed accounts are missing, or to get a clean seeded database at any time, run `supabase db reset`. After pulling new migrations, apply them to an existing local database with `supabase migration up` (`db reset` also works but wipes your local data). The local API runs on port 54331 (`api.port` in `supabase/config.toml`), the database on 54322, Studio on 54323 and the email inbox (Mailpit) on 54324.
 
+After `supabase start` or `supabase db reset`, run `npm run seed:assets` to upload the sample org chart that the seed data points at (local stack only).
+
 `supabase start` prints the local keys. To print them again later, run `supabase status` (or `supabase status -o env`). The local stack publishes the database (54322), the API (54331) and Studio (54323) on all network interfaces, and Studio has no login. Use it for seed data only, never for a copy of production data: on a laptop or the Mini, the LAN or Tailscale can reach it.
 
 ## 4. Create the env files
