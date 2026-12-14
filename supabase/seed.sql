@@ -9,8 +9,8 @@
 --
 -- THE Movie Club (invite code MOVIECLUB): Fridays at 8 at Tyler's place, 11 members,
 -- 12 past screenings over two seasons, one open ballot (Tyler's picks, 6 of 11 voted,
--- closes in about two days). Sunday Matinee (invite code MATINEE): 4 members,
--- 3 past screenings, no open ballot.
+-- closes in about two days), and a sample org chart. Sunday Matinee (invite code MATINEE):
+-- 4 members, 3 past screenings, no open ballot, no org chart.
 --
 -- Dates are relative to the day of the reset so the data never goes stale.
 
@@ -167,6 +167,9 @@ begin
 			'00000000-0000-4000-a000-000000000001', ((last_friday - 92) + time '19:05') at time zone tz_a),
 		(club_b, 'Sunday Matinee', 'MATINEE', tz_b, 0, '14:00', 'Maya''s living room', 72,
 			'00000000-0000-4000-a000-000000000002', ((last_sunday - 40) + time '11:00') at time zone tz_b);
+
+	-- `npm run seed:assets` uploads the sample chart (supabase/seed/assets) to the local stack.
+	update public.clubs set org_chart_path = 'clubs/' || club_a || '/org-chart.png' where id = club_a;
 
 	-- THE Movie Club rotation was shuffled: Sam is next after Tyler's open ballot.
 	insert into public.club_members (club_id, user_id, role, joined_at, rotation_position, club_title)

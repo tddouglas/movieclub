@@ -162,6 +162,7 @@ export type Database = {
 					id: string
 					invite_code: string
 					name: string
+					org_chart_path: string | null
 					screening_time: string | null
 					screening_weekday: number | null
 					timezone: string
@@ -174,6 +175,7 @@ export type Database = {
 					id?: string
 					invite_code?: string
 					name: string
+					org_chart_path?: string | null
 					screening_time?: string | null
 					screening_weekday?: number | null
 					timezone?: string
@@ -186,6 +188,7 @@ export type Database = {
 					id?: string
 					invite_code?: string
 					name?: string
+					org_chart_path?: string | null
 					screening_time?: string | null
 					screening_weekday?: number | null
 					timezone?: string
@@ -846,6 +849,7 @@ export type Database = {
 					id: string
 					invite_code: string
 					name: string
+					org_chart_path: string | null
 					screening_time: string | null
 					screening_weekday: number | null
 					timezone: string
@@ -873,6 +877,7 @@ export type Database = {
 					id: string
 					invite_code: string
 					name: string
+					org_chart_path: string | null
 					screening_time: string | null
 					screening_weekday: number | null
 					timezone: string
@@ -979,6 +984,7 @@ export type Database = {
 					id: string
 					invite_code: string
 					name: string
+					org_chart_path: string | null
 					screening_time: string | null
 					screening_weekday: number | null
 					timezone: string
