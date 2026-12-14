@@ -58,7 +58,7 @@ Optional: `.env` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` fo
 Rules:
 
 - `TMDB_READ_TOKEN` is server-side only. Never prefix it with `VITE_`.
-- `SUPABASE_DB_PASSWORD` stays out of the frontend, out of `.env` and out of the repo. It is only needed for `supabase link`, dumps and `db push` (step 7). Supply it per command: `op run --env-file=supabase/.env.release.mini -- <command>` (`op-mini run …` on the Mac Mini) reads it from 1Password into that command's environment, or type it when the CLI asks.
+- `SUPABASE_DB_PASSWORD` stays out of the frontend, out of `.env` and out of the repo. It is only needed for dumps, repairs and `db push` (`docs/production-push.md`). Supply it per command: `op run --env-file=supabase/.env.release.mini -- <command>` (`op-mini run …` on the Mac Mini) reads it from 1Password into that command's environment, or type it when the CLI asks.
 
 ## 5. Run the app
 
@@ -84,18 +84,17 @@ Run these from the repo root. Each takes seconds to a minute.
 | Database tests | `supabase test db` | `Files=9`, `Tests=336`, `Result: PASS`. The 9 files are 7 pgTAP tests plus `legacy_check.sql` and `legacy_fixture.sql` (manual legacy-migration helpers, not pgTAP). The count is from the last run; check it on yours. |
 | App | Open the dev URL, use "Log in as… Tyler" | The home page loads with THE Movie Club's open ballot. |
 
-## 7. Link the Supabase project (optional)
+## 7. Connect to the production project (optional)
 
-Only needed on a machine that will ship to production: the commands in `docs/production-push.md` use `--remote`, which targets the linked project. Local development, the tests and the Edge Functions do not need it. The Mac Mini ships too; it links through 1Password (see the Mac Mini section).
+Only needed on a machine that will ship to production. The commands in `docs/production-push.md` name the project directly with `--remote=pfzjqlnqszkkvaqonyge` instead of linking the repo, so nothing needs to be linked. Local development, the tests and the Edge Functions do not need it. The Mac Mini ships too, with its own scoped token (see the Mac Mini section).
 
 On a laptop:
 
 ```sh
 supabase login
-supabase link --project-ref pfzjqlnqszkkvaqonyge
 ```
 
-`link` does not change the remote database; it writes `supabase/.temp/` (gitignored). If it asks for the database password, take it from your password manager; never put it in `.env`. Do not run `db push` from a new machine until you have read `docs/production-push.md`.
+Nothing is written to `supabase/.temp/` for this. Dumps, repairs and `db push` also need the database password: take it from your password manager and set it for that shell only (step 4). Never put it in `.env`. Do not run `db push` from a new machine until you have read `docs/production-push.md`.
 
 ## 8. Design handoff (optional)
 
@@ -126,10 +125,8 @@ To add a secret, add the field to the item in 1Password and a reference line to 
 
 After `git pull` on the Mini, run `supabase migration up` so its local database gets the new migrations (`supabase db reset` rebuilds it from scratch). The dev server listens on localhost only; to test from a phone over Tailscale, run `npm run dev -- --host` (step 5).
 
-The Mini is a ship machine. It runs the production release (`docs/production-push.md`) with its own credentials from the same item, never with values copied from the laptop. `supabase/.env.release.mini` holds only references to `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`. Every release command runs as `op-mini run --env-file=supabase/.env.release.mini -- <command>`, so the values exist only in that command's environment: masked in its output and never written to disk. Link the Mini once, from the repo root:
+The Mini is a ship machine. It runs the production release (`docs/production-push.md`) with its own credentials from the same item, never with values copied from the laptop. `supabase/.env.release.mini` holds only references to `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`. Every release command runs as `op-mini run --env-file=supabase/.env.release.mini -- <command>`, so the values exist only in that command's environment: masked in its output and never written to disk.
 
-```sh
-op-mini run --env-file=supabase/.env.release.mini -- supabase link --project-ref pfzjqlnqszkkvaqonyge
-```
+The Mini is not linked to the project. Its scoped token can't do what `supabase link` needs, so every remote command names the project with `--remote=pfzjqlnqszkkvaqonyge` (the runbook's `$REF`). Storage steps run from the laptop, because the token can't read Storage.
 
 Before the first release the owner adds a `SUPABASE_ACCESS_TOKEN` field to the item (and `VERCEL_TOKEN`, if you want Vercel CLI checks). The Mini also needs Docker running, `psql` and `pg_dump` (libpq) on PATH, and its own `gh auth login` for merging. A tool being installed does not mean the Mini has its credential: `supabase`, `gh` and `vercel` can all be on PATH without a login or token, so the release checks each login. The release's restore rehearsal (step 4) never runs on the Mini's own Docker or dev stack, or on the laptop's: it needs a separate, isolated environment (`docs/production-push.md`, step 4a). The token scopes, the checks and the exact commands are in `docs/production-push.md`, "Running from the Mac Mini".

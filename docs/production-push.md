@@ -15,7 +15,7 @@ Review findings and the data-step messages: `docs/backend-review.md`. Feature de
 | Migration history on prod | None recorded. The baseline and the two earlier migrations are already in the schema. |
 | To repair (step 7) | 3 versions: `20260515000000` (baseline), `20260516000000`, `20260516000001`. |
 | Pending (steps 7 and 9) | 7 versions: `20261128000000` to `20261128000005`, and `20261211000000_release_hardening.sql`. |
-| Supabase CLI | 3.5.0. Remote commands use `--remote` (`--linked` is a deprecated alias). Don't upgrade in the middle of the release. |
+| Supabase CLI | 3.5.0. Nothing is linked: remote commands name the project with `--remote=$REF` (`REF` is set in step 1). Don't upgrade in the middle of the release. |
 | Local checks | `supabase test db` passes (see "Local tests"). |
 
 ## How the release is ordered
@@ -29,7 +29,7 @@ Rules for the whole release:
 
 - Never run `supabase config push` from this repo. `supabase/config.toml` is local-only (`site_url` is localhost, SMS is off, passwords can be 6 characters); pushing it would break production login.
 - Never add `--include-seed` or `--include-all` to `db push`.
-- Never run `supabase db dump --dry-run` with `--remote`. The script it prints exports `PGPASSWORD`.
+- Never run `supabase db dump --dry-run` with `--remote=$REF`. The script it prints exports `PGPASSWORD`.
 - Production is read-only until the backup has been restored in the isolated rehearsal environment (4b). Before that only the owner's resume changes anything: no setting, grant, function, secret or migration-history change.
 - Production data never goes into a normal dev stack. A local Supabase stack publishes the database, the API and Studio on all network interfaces, and Studio has no login, so on the laptop or the Mini the LAN and Tailscale could reach it. `supabase db reset` would also wipe the dev database. The restore (step 4) runs only in the isolated environment that 4a describes.
 - Fail closed. Step 1 sets `pipefail`, so a failing command inside `... | tee` fails the whole line. After every command that changes the project, read `echo $?` and stop at the first non-zero one. Run those commands one at a time, never chained with `;`.
@@ -81,19 +81,22 @@ umask 077                                  # backups are private: owner-only fil
 BK=dbbackup/prod-$(date +%Y%m%d-%H%M)      # gitignored. Never write backups to the repo root.
 mkdir -p "$BK"
 set -o pipefail                            # a failing command inside a pipe (... | tee) fails the whole line
+export REF=pfzjqlnqszkkvaqonyge            # the production project. Every remote command takes --remote=$REF; nothing is linked
 
 # rel: run a command with SUPABASE_ACCESS_TOKEN and SUPABASE_DB_PASSWORD in its environment (supabase/.env.release.mini holds only op:// references).
 rel() { op run --env-file=supabase/.env.release.mini -- "$@"; }            # laptop with the 1Password app
 # rel() { op-mini run --env-file=supabase/.env.release.mini -- "$@"; }     # Mac Mini: use this line instead
 
-# q: read-only SQL on prod, from stdin. The first line of output names the target: check it says pfzjqlnqszkkvaqonyge.
-q() { rel supabase db query --remote --read-only -o table -f /dev/stdin | tee -a "$BK/queries.txt"; }
+# q: read-only SQL on prod, from stdin. The CLI's Target line (on stderr) names the project and must say pfzjqlnqszkkvaqonyge.
+q() { rel supabase db query --remote=$REF --read-only -o table -f /dev/stdin | tee -a "$BK/queries.txt"; }
 
-# pg: psql on prod, for scripts and writes. The password goes in the environment, not on the command line.
-pg() { rel sh -c 'PGPASSWORD="$SUPABASE_DB_PASSWORD" exec psql "$(cat supabase/.temp/pooler-url)" -X -v ON_ERROR_STOP=1 "$@"' sh "$@"; }
+# w: SQL writes on prod, from stdin. --yes is needed (no terminal to confirm on over ssh). Not psql: psql needs a pooler URL that a linked repo would hold, and nothing is linked.
+w() { rel supabase db query --remote=$REF --yes -f /dev/stdin; }
 ```
 
-`rel` needs the `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` fields in the 1Password item (see "One-time setup" under "Running from the Mac Mini"). A laptop without 1Password: run `supabase login` once, define `rel() { "$@"; }`, and for `pg` set the password for this shell only (`read -rs SUPABASE_DB_PASSWORD; export SUPABASE_DB_PASSWORD`). Never keep it in `.env`.
+`rel` needs the `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` fields in the 1Password item (see "One-time setup" under "Running from the Mac Mini"). A laptop without 1Password: run `supabase login` once, define `rel() { "$@"; }`, and for dumps, repairs and pushes set the password for this shell only (`read -rs SUPABASE_DB_PASSWORD; export SUPABASE_DB_PASSWORD`). Never keep it in `.env`. Storage commands never use `rel`: they run with the laptop's own `supabase login` (step 3b).
+
+`w` is the one helper that has not been tried with the Mini's scoped token: `db query` over the Management API with only the Database permission should accept writes, but no one has run it that way. Test it in step 1 on something harmless (`w <<< 'select 1'`). If it fails, do the writes from the laptop with psql: copy the Session pooler connection string from the dashboard (Connect panel), set `PGPASSWORD` for that shell (`read -rs PGPASSWORD; export PGPASSWORD`), and run the same statement with `psql "<pooler string>" -X -v ON_ERROR_STOP=1 -c '<statement>'` (or `-1 -f -` for a script on stdin).
 
 Laptop with the 1Password app (how the release ran). Run `supabase login` once. The CLI keeps the access token, so the env file needs only the database password. Replace the `rel` line above with this one:
 
@@ -105,26 +108,26 @@ Don't put `SUPABASE_ACCESS_TOKEN` into this file. The Mini's item has no such fi
 
 1Password's desktop integration asks for approval once per terminal session (tied to the tty; it expires after 10 minutes idle and 12 hours at most). A command without a terminal, such as an agent's bash call, has no session, so each `op` call prompts again. Run every `op`-backed command from one terminal pane. For example, `tern split @focused right --keep-open -- zsh`, then send each command with `tern run <block> '<command> > log; echo rc=$? >> log'` and read the log.
 
-Link the repo and check every capability before the window, not during it:
+Check every capability before the window, not during it:
 
 ```sh
-rel supabase link --project-ref pfzjqlnqszkkvaqonyge       # writes supabase/.temp (gitignored); changes nothing on the project
-cat supabase/.temp/project-ref; echo                        # must print pfzjqlnqszkkvaqonyge
+rel supabase db query --remote=$REF --read-only "select current_user" 2>&1 | grep 'Target:'   # must show (pfzjqlnqszkkvaqonyge); nothing is linked
 
 supabase --version                                          # 3.5.0
-rel supabase projects list -o json | jq -r '.[] | select(.ref == "pfzjqlnqszkkvaqonyge") | .status'   # ACTIVE_HEALTHY
+supabase projects list -o json | jq -r '.[] | select(.ref == "pfzjqlnqszkkvaqonyge") | .status'   # LAPTOP ONLY, no rel: needs the Projects permission the Mini's token lacks. ACTIVE_HEALTHY
 q <<< "select current_user"                                 # reaches the database
-rel supabase functions list                                 # reaches the Edge Function API (an empty list is fine)
-rel supabase secrets list                                   # names and digests only
-rel supabase storage ls ss:/// --remote --experimental      # lists the buckets (storage commands need --experimental)
+w <<< "select 1"                                            # the write path works (see the note on w above)
+rel supabase functions list --remote=$REF                  # reaches the Edge Function API (an empty list is fine)
+rel supabase secrets list --remote=$REF                    # names and digests only
+supabase storage ls ss:/// --remote=$REF --experimental    # LAPTOP ONLY, no rel (uses supabase login); lists the buckets (storage commands need --experimental)
 docker info > /dev/null && echo docker ok                   # db dump runs pg_dump in a container
 psql --version && jq --version                              # libpq and jq on PATH
 gh auth status                                              # needed for the merge in step 12
 ```
 
-The commands that change the project (`functions deploy`, `secrets set`, `migration repair`, `db push`) carry `--yes`. Over ssh, or piped through `tee`, the CLI has no terminal to ask on. Run each only in the step that names it, one at a time, and read `echo $?` before the next: with `pipefail`, a failure inside `... | tee` shows up there. Each check above uses a credential, not just a tool: a tool on PATH (`gh`, `vercel`, `supabase`) doesn't mean this machine is logged in.
+The commands that change the project (`functions deploy`, `secrets set`, `migration repair`, `db push`, and the `w` writes) carry `--yes`. Over ssh, or piped through `tee`, the CLI has no terminal to ask on. Run each only in the step that names it, one at a time, and read `echo $?` before the next: with `pipefail`, a failure inside `... | tee` shows up there. Each check above uses a credential, not just a tool: a tool on PATH (`gh`, `vercel`, `supabase`) doesn't mean this machine is logged in.
 
-Every database command must log in with the database password that `rel` provides. Without it the CLI falls back to a temporary login role and says so ("Using a temporary login role"). That role is created inside the project's database, which is a production change. If you see that message on a dump, repair or push, stop and fix `rel` first.
+Every dump, repair and push must log in with the database password that `rel` provides. Without it the CLI falls back to a temporary login role and says so ("Using a temporary login role"). That role is created inside the project's database, which is a production change. If you see that message on a dump, repair or push, stop and fix `rel` first.
 
 ## Step 2: Preflight (read-only)
 
@@ -241,8 +244,8 @@ q <<< "select p.proname, p.prosecdef, p.proconfig from pg_proc p join pg_namespa
 
 | Statement | Expected on prod | Stop if |
 |---|---|---|
-| storage policies | Two, both `SELECT` for `authenticated`: `Authenticated users can view assets 1bqp9qb_0` and `Authenticated users can view headshots 1vpnil5_0`. | Any other policy. Policies are OR'd, so a loose one on `headshots` voids the new clubmate rule. Save its definition in `$BK`, then drop it before step 9 (`pg -c 'drop policy "<name>" on storage.objects'`). The release drops only the two names above. |
-| buckets | `assets` and `headshots`, both `public = f`. | `headshots` is public: every photo is world-readable whatever the policies say. Set `public = false` first. `headshots` is missing: migration `000005` only updates the row. Create it before step 9: `pg -c "insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values ('headshots', 'headshots', false, 5242880, array['image/jpeg','image/png','image/webp'])"`. |
+| storage policies | Two, both `SELECT` for `authenticated`: `Authenticated users can view assets 1bqp9qb_0` and `Authenticated users can view headshots 1vpnil5_0`. | Any other policy. Policies are OR'd, so a loose one on `headshots` voids the new clubmate rule. Save its definition in `$BK`, then drop it before step 9 (`w <<< 'drop policy "<name>" on storage.objects'`). The release drops only the two names above. |
+| buckets | `assets` and `headshots`, both `public = f`. | `headshots` is public: every photo is world-readable whatever the policies say. Set `public = false` first. `headshots` is missing: migration `000005` only updates the row. Create it before step 9: `w <<< "insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values ('headshots', 'headshots', false, 5242880, array['image/jpeg','image/png','image/webp'])"`. |
 | views | `get_all_attendance` and `get_vote_summary` (`security_invoker=on`), and `vote_counts_by_option` (no options). | Any other view. Migration `000001` grants `SELECT` on every public table and view to signed-in users, and a view without `security_invoker` runs as its owner and bypasses RLS. Drop it or set `security_invoker = true` first. |
 | functions | `finalize_poll_close` (definer, no `search_path`) and `handle_new_user` (definer, `search_path=public`). | Any other function. Read it. If it is `SECURITY DEFINER`, check what it exposes. |
 
@@ -293,7 +296,7 @@ SQL
 ### 2e. Security baseline and the dashboard (Owner)
 
 ```sh
-rel supabase issues --remote --type security | tee -a "$BK/queries.txt"
+rel supabase issues --remote=$REF --type security | tee -a "$BK/queries.txt"
 ```
 
 Record the findings. The legacy ones (open `USING (true)` policies, anon grants) are what the release removes. Step 10 runs it again.
@@ -315,16 +318,16 @@ This step only reads from production. From here until step 12, members should no
 ### 3a. Database dumps
 
 ```sh
-rel supabase db dump --remote --role-only -f "$BK/roles.sql"
-rel supabase db dump --remote -f "$BK/schema.sql"
-rel supabase db dump --remote --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes" -f "$BK/data.sql"
+rel supabase db dump --remote=$REF --role-only -f "$BK/roles.sql"
+rel supabase db dump --remote=$REF -f "$BK/schema.sql"
+rel supabase db dump --remote=$REF --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes" -f "$BK/data.sql"
 ```
 
 If step 2b found a history table, keep it too:
 
 ```sh
-rel supabase db dump --remote --schema supabase_migrations -f "$BK/history-schema.sql"
-rel supabase db dump --remote --schema supabase_migrations --data-only --use-copy -f "$BK/history-data.sql"
+rel supabase db dump --remote=$REF --schema supabase_migrations -f "$BK/history-schema.sql"
+rel supabase db dump --remote=$REF --schema supabase_migrations --data-only --use-copy -f "$BK/history-data.sql"
 ```
 
 Each dump command must exit 0: a failed dump can leave a partial file. Then check the files:
@@ -343,9 +346,11 @@ What the dumps hold: the public schema, and the data of every non-managed schema
 
 Database dumps carry Storage metadata, not the files.
 
+Run this part on the laptop with its own login (`supabase login`), not through `rel`: the Mini's token can't read Storage (see "Running from the Mac Mini"). If the dumps were taken on the Mini, first copy the folder to the laptop with the `rsync` in 3c, set `BK` to it, and when this step is done copy the whole folder back: `rsync -a dbbackup/prod-<timestamp>/ agent@mac-mini:dev/movieclub/dbbackup/prod-<timestamp>/`.
+
 ```sh
-rel supabase storage cp --remote -r ss:///headshots "$BK/storage/headshots" --experimental
-rel supabase storage cp --remote -r ss:///assets "$BK/storage/assets" --experimental
+supabase storage cp --remote=$REF -r ss:///headshots "$BK/storage/headshots" --experimental
+supabase storage cp --remote=$REF -r ss:///assets "$BK/storage/assets" --experimental
 q <<< "select bucket_id, count(*) as objects from storage.objects group by 1 order by 1"
 for b in headshots assets; do echo "$b: $(find "$BK/storage/$b" -type f 2>/dev/null | wc -l)"; done
 ```
@@ -384,7 +389,7 @@ What the environment must be. All of it, set up by the owner or operator before 
 
 - A disposable virtual machine (or an equivalent sandbox) with its own Docker daemon and its own clone of the repo at the release commit. Not the host's Docker, and not the host's clone. The container alternative below is the one accepted exception to the Docker rule.
 - No inbound network connectivity: nothing on the host's network interfaces, the LAN or Tailscale can reach any port inside it. The owner's console (the hypervisor window) is the only way in, and files go in through that channel (a shared folder or an attached disk image), not over a network port.
-- No production credentials inside: no 1Password, no `SUPABASE_*` variables, no `supabase login`, no `supabase link`, and none of the `rel`, `q` and `pg` helpers. It needs only the Supabase CLI 3.5.0, `psql`, `jq`, `git` and `diff`.
+- No production credentials inside: no 1Password, no `SUPABASE_*` variables, no `supabase login`, and none of the `rel`, `q` and `w` helpers. It needs only the Supabase CLI 3.5.0, `psql`, `jq`, `git` and `diff`.
 - Outbound access only for setup (cloning the repo, pulling Docker images). Do that first, run `supabase start` once so the images are pulled, then cut the network if the hypervisor allows it.
 
 Check the isolation before any backup file enters it. For a VM or sandbox: from the host, and from another machine on the LAN or Tailscale, a connection to the environment's address on 54322, 54323 and 54331 must fail (for example `nc -vz -w 3 <address> 54322`). If the environment has no network address at all, the owner says so. Write the result in `$BK/notes.txt`. If a check passes, or you can't run it, the environment is not isolated: stop. For containers, use the checks below.
@@ -493,7 +498,7 @@ Do these after 4c and before the push. Menu names move around in the dashboard; 
 The legacy site doesn't use either function, so they go out before the push. Both check the caller's token themselves (`verify_jwt = false` in `supabase/config.toml` is deliberate).
 
 ```sh
-rel supabase functions deploy tmdb letterboxd-sync --remote=pfzjqlnqszkkvaqonyge --use-api --no-verify-jwt --yes
+rel supabase functions deploy tmdb letterboxd-sync --remote=$REF --use-api --no-verify-jwt --yes
 ```
 
 `--use-api` bundles on Supabase's side, so it needs no Docker. Don't set `SUPABASE_URL` or the keys yourself: Supabase injects them.
@@ -501,8 +506,8 @@ rel supabase functions deploy tmdb letterboxd-sync --remote=pfzjqlnqszkkvaqonyge
 The TMDB token comes from `supabase/functions/.env.mini`, which holds a reference and no value. `op inject` resolves it into a pipe, so the value never touches a command line, a file or the screen. Use the line for your machine:
 
 ```sh
-rel bash -c 'supabase secrets set --remote=pfzjqlnqszkkvaqonyge --env-file <(op inject -i supabase/functions/.env.mini) --yes'        # laptop
-rel bash -c 'supabase secrets set --remote=pfzjqlnqszkkvaqonyge --env-file <(op-mini inject -i supabase/functions/.env.mini) --yes'   # Mac Mini
+rel bash -c 'supabase secrets set --remote=$REF --env-file <(op inject -i supabase/functions/.env.mini) --yes'        # laptop
+rel bash -c 'supabase secrets set --remote=$REF --env-file <(op-mini inject -i supabase/functions/.env.mini) --yes'   # Mac Mini
 ```
 
 TMDB accepts the long API Read Access Token or the 32-character v3 API key: the function sends a token shaped like a JWT as a Bearer header and anything else as `api_key`.
@@ -523,10 +528,10 @@ Both calls must print `401`: no token, no work. An authenticated call is part of
 Prod has no migration history. Without a record, `db push` would try to apply the baseline and the two earlier migrations again. These commands change only the history table, so they can run before the window.
 
 ```sh
-rel supabase migration list --remote       # local files on the left; Remote is empty (or has some of the three)
-rel supabase migration repair --remote --status applied 20260515000000 20260516000000 20260516000001 --yes
-rel supabase migration list --remote       # three versions with a Remote value, seven with only a Local value
-rel supabase db push --remote --dry-run --skip-vault 2>&1 | tee "$BK/dry-run.txt"; echo "exit: $?"
+rel supabase migration list --remote=$REF       # local files on the left; Remote is empty (or has some of the three)
+rel supabase migration repair --remote=$REF --status applied 20260515000000 20260516000000 20260516000001 --yes
+rel supabase migration list --remote=$REF       # three versions with a Remote value, seven with only a Local value
+rel supabase db push --remote=$REF --dry-run --skip-vault 2>&1 | tee "$BK/dry-run.txt"; echo "exit: $?"
 ```
 
 Repair only the versions that step 2b showed missing. The dry run must list exactly these seven files and nothing else:
@@ -545,7 +550,7 @@ The owner says go. All of these are true:
 - [ ] Step 2 had no open stop, and the decisions are recorded. Any fix it asked for was made after 4b and is in `$BK/notes.txt`.
 - [ ] The rehearsal environment was isolated (4a), the backup restored in it, its counts matched `restore-counts.txt`, and the environment has been deleted (4b). If any of that failed or was skipped, stop.
 - [ ] 4c is done (sign-ups off, or the owner's recorded choice to keep them on; lockdown run), the Auth settings are done (step 5), and both functions answer `401` without a token (step 6).
-- [ ] The project is not paused: `rel supabase projects list -o json | jq -r '.[] | select(.ref == "pfzjqlnqszkkvaqonyge") | .status'` prints `ACTIVE_HEALTHY` right now. A paused project can't take the push.
+- [ ] The project is not paused: `supabase projects list -o json | jq -r '.[] | select(.ref == "pfzjqlnqszkkvaqonyge") | .status'` prints `ACTIVE_HEALTHY` right now (run it on the laptop: the Mini's token has no Projects permission). A paused project can't take the push.
 - [ ] The final commit is on `origin/design-system-multiclub` (`git status -sb` is clean and up to date), its Vercel preview is Ready and the preview is of that commit, and `supabase test db` passed on it.
 - [ ] A pull request from `design-system-multiclub` to `main` is open: `gh pr create --base main --head design-system-multiclub --title "Multi-club release"`.
 - [ ] The dry run listed exactly the seven (step 7), and the owner has read `$BK/dry-run.txt` and signs it off. Write "dry run approved" and the time in `$BK/notes.txt`. Nobody applies schema migrations without that sign-off.
@@ -557,8 +562,8 @@ The owner says go. All of these are true:
 Don't run this without the owner's go and the dry-run sign-off from step 8. If the project is paused or the backup did not restore, stop: nothing is pushed. From here the legacy site is broken until step 12.
 
 ```sh
-cat supabase/.temp/project-ref; echo                                 # pfzjqlnqszkkvaqonyge
-rel supabase db push --remote --skip-vault --yes 2>&1 | tee "$BK/push.log"; echo "exit: $?"
+rel supabase db query --remote=$REF --read-only "select current_user" 2>&1 | grep 'Target:'   # must show (pfzjqlnqszkkvaqonyge)
+rel supabase db push --remote=$REF --skip-vault --yes 2>&1 | tee "$BK/push.log"; echo "exit: $?"
 ```
 
 The exit must be 0 (`pipefail` makes the pipe report a failed `db push`). Anything else: stop, and see "If something goes wrong". CLI 3.5 doesn't print the data step's NOTICE messages, so a clean exit doesn't show the data came out right. Go straight to step 10.
@@ -566,7 +571,7 @@ The exit must be 0 (`pipefail` makes the pipe report a failed `db push`). Anythi
 ## Step 10: Verify the database
 
 ```sh
-rel supabase migration list --remote        # all ten versions have a Local and a Remote value
+rel supabase migration list --remote=$REF        # all ten versions have a Local and a Remote value
 ```
 
 Compare `result` with `expect`, row by row. A row whose `expect` names a step 2 column must equal that column. Run these two statements:
@@ -603,12 +608,12 @@ order by 1
 SQL
 ```
 
-If `constraints left NOT VALID` lists anything, a legacy row breaks that length check. The check still guards new writes. Shorten the rows by hand (names and club titles to 60 characters, poll questions to 200), then run `alter table public.<table> validate constraint <name>;` with `pg -c`.
+If `constraints left NOT VALID` lists anything, a legacy row breaks that length check. The check still guards new writes. Shorten the rows by hand (names and club titles to 60 characters, poll questions to 200), then run `alter table public.<table> validate constraint <name>;` through `w`.
 
 Then run the security advisor, and about two minutes after the push check that the cron job ran:
 
 ```sh
-rel supabase issues --remote --type security
+rel supabase issues --remote=$REF --type security
 q <<'SQL'
 select j.jobname, d.status, d.start_time, left(d.return_message, 60) as message
 from cron.job_run_details d join cron.job j on j.jobid = d.jobid
@@ -656,7 +661,7 @@ Wait for the production deployment to be Ready (Vercel dashboard, Deployments). 
 curl -sI https://www.movieclub.club/ | grep -i "^HTTP\|x-frame-options\|content-security-policy\|x-content-type-options\|referrer-policy"
 curl -s -o /dev/null -w '%{http_code}\n' https://www.movieclub.club/club      # 200: deep links work (SPA rewrite)
 curl -sI https://movieclub.club/ | grep -i "^HTTP\|^location"                 # 308 to https://www.movieclub.club
-rel supabase issues --remote --type health                                    # no elevated error rates
+rel supabase issues --remote=$REF --type health                                    # no elevated error rates
 ```
 
 In the browser: log in, open a deep link and refresh it, check one ballot page. The window is over. The legacy site is gone, so a revert of this merge doesn't bring it back.
@@ -672,7 +677,7 @@ Do this only after steps 11 and 12 pass.
 
    ```sh
    q <<< "select id, name, created_at from public.clubs where name = 'THE Movie Club' order by created_at limit 1"
-   rel supabase db query --remote --read-only -o table "select invite_code from public.clubs where id = '<club id>'"
+   rel supabase db query --remote=$REF --read-only -o table "select invite_code from public.clubs where id = '<club id>'"
    ```
 
    The link is `https://www.movieclub.club/join/<code>`. The migrated club still has the 8-character code the data step generated. New and regenerated codes have 12 characters: press Regenerate on the Admin page first, then share the new link. Don't publish it until sign-up, confirmation emails and the checks in step 11 work.
@@ -680,7 +685,7 @@ Do this only after steps 11 and 12 pass.
 
    ```sh
    q <<< "select count(*) from public.club_members where club_id = '<club id>' and not active and removed_at is null"
-   pg -c "update public.club_members set removed_at = now() where club_id = '<club id>' and not active and removed_at is null"
+   w <<< "update public.club_members set removed_at = now() where club_id = '<club id>' and not active and removed_at is null"
    ```
 
 4. **The club's night.** THE Movie Club starts on the default schedule: Fridays at 20:00 New York, 48 hours of voting, no location. Set the real values in the Admin page.
@@ -721,14 +726,14 @@ where question = 'Final Marcy movie club' and nominator_id is null
   and date '2025-08-21' in ((created_at at time zone 'UTC')::date, (created_at at time zone 'America/New_York')::date)
 SQL
 q <<< "select id, display_name, created_at from public.users where display_name = 'Tyler'"
-pg -c "update public.polls set nominator_id = '<user id>' where id = '<poll id>' and question = 'Final Marcy movie club' and nominator_id is null"
+w <<< "update public.polls set nominator_id = '<user id>' where id = '<poll id>' and question = 'Final Marcy movie club' and nominator_id is null"
 ```
 
 **Promote an admin.** Look up the club id and its active members with `q`, confirm the person, then:
 
 ```sh
 q <<< "select m.user_id, u.display_name from public.club_members m join public.users u on u.id = m.user_id where m.club_id = '<club id>' and m.active order by u.display_name"
-pg -c "update public.club_members set role = 'admin' where club_id = '<club id>' and user_id = '<verified user id>' and active"
+w <<< "update public.club_members set role = 'admin' where club_id = '<club id>' and user_id = '<verified user id>' and active"
 ```
 
 ## Legacy lockdown SQL
@@ -736,7 +741,8 @@ pg -c "update public.club_members set role = 'admin' where club_id = '<club id>'
 Run it only on the legacy schema: in step 4c (before the push), or on a restored backup (below). After the release the first statement fails, because `finalize_poll_close` no longer exists. The old frontend never calls `finalize_poll_close` and never reads as `anon` (every data route requires a login, and it reads `get_all_attendance` and `get_vote_summary` as a signed-in user), so none of this affects it.
 
 ```sh
-pg -1 <<'SQL'
+w <<'SQL'
+begin;
 revoke all on function public.finalize_poll_close(uuid, text) from public, anon, authenticated;
 revoke all on function public.handle_new_user() from public, anon, authenticated;
 revoke all on all tables in schema public from anon;      -- includes the vote_counts_by_option view (not security_invoker)
@@ -745,9 +751,10 @@ alter default privileges for role postgres in schema public revoke all on tables
 alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
 alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated;
 alter default privileges for role postgres revoke execute on functions from public;
--- check: expect f
-select has_function_privilege('anon', 'public.finalize_poll_close(uuid,text)', 'EXECUTE');
+commit;
 SQL
+# check: expect f
+q <<< "select has_function_privilege('anon', 'public.finalize_poll_close(uuid,text)', 'EXECUTE')"
 ```
 
 It can't narrow the `*_authenticated_all` and `users_authenticated_select` policies: the old app writes polls, options, votes and sessions directly. While the legacy frontend is live, keep "Allow new users to sign up" off, so that only existing members hold a signed-in session.
@@ -757,15 +764,15 @@ It can't narrow the `*_authenticated_all` and `users_authenticated_select` polic
 | Situation | What to do |
 |---|---|
 | `create extension pg_cron` is refused during the push | Enable Cron in the dashboard (Database > Extensions), then run step 9 again. |
-| A migration fails during the push | Each file runs in its own transaction: the failing file rolls back, earlier files stay applied, later ones wait. Don't rerun `repair` and don't drop objects by hand. Run `rel supabase migration list --remote`, read the error, and compare the step 10 statements with what the failing file does. Fix the file (a file that is already applied is never edited: add a new migration), commit, dry-run again, push again. If `20261128000000` itself fails, nothing changed and the legacy site still works. |
+| A migration fails during the push | Each file runs in its own transaction: the failing file rolls back, earlier files stay applied, later ones wait. Don't rerun `repair` and don't drop objects by hand. Run `rel supabase migration list --remote=$REF`, read the error, and compare the step 10 statements with what the failing file does. Fix the file (a file that is already applied is never edited: add a new migration), commit, dry-run again, push again. If `20261128000000` itself fails, nothing changed and the legacy site still works. |
 | A check in step 10 or 11 fails | The legacy site is already broken, so reverting the frontend doesn't help. Prefer fixing forward: fix, push the branch, wait for the new preview, test, merge. Restore only if the fix will take long (below). |
 | The new frontend is broken after the merge | Fix forward on `main`. A Vercel rollback or a `git revert` brings back the old frontend, which can't read the migrated schema, so use either only together with a database restore. |
-| The data step gave wrong results | Compare step 10 with step 2. `private.migrated_users_legacy` and `private.migrated_duplicate_sessions` hold what the data step removed. Check the rows privately and correct them by hand with `pg`. |
-| You stop before the push | The legacy site keeps running. Keep sign-ups off until the owner decides otherwise (the old value is in `$BK/notes.txt`). Undo the history repair: `rel supabase migration repair --remote --status reverted 20260515000000 20260516000000 20260516000001 --yes`. The functions and the secret can stay. |
+| The data step gave wrong results | Compare step 10 with step 2. `private.migrated_users_legacy` and `private.migrated_duplicate_sessions` hold what the data step removed. Check the rows privately and correct them by hand with `w`. |
+| You stop before the push | The legacy site keeps running. Keep sign-ups off until the owner decides otherwise (the old value is in `$BK/notes.txt`). Undo the history repair: `rel supabase migration repair --remote=$REF --status reverted 20260515000000 20260516000000 20260516000001 --yes`. The functions and the secret can stay. |
 
 **Full rollback.** Decide quickly: every hour adds writes that a restore loses.
 
-1. Restore into a new project, not over production. The owner creates it (a new, possibly billable resource) and authorizes it. Use the `psql` restore commands of step 4b, aimed at the new project's Session pooler string (Connect panel) instead of `$LOCAL`, and set its password with `read -rs PGPASSWORD; export PGPASSWORD` rather than inside the string. Leave the Storage object rows out of the data: the file upload recreates them and fails with 409 on existing rows. Filter them with `awk '/^COPY "storage"."objects" /{skip=1} !skip{print} skip&&/^\\\.$/{skip=0}' "$BK/data.sql" > "$BK/data-restore.sql"` and restore that file. Then upload both folders: `supabase storage cp -r "$BK/storage/headshots" ss:/// --remote=<new ref> --experimental --yes`, and the same for `assets`. The dumps don't carry Auth settings, SMS, redirect URLs, Realtime or extensions: set them again from `$BK/notes.txt`. A dashboard backup (paid plans) can restore in place or to a new project; use the restore path you noted in step 3c.
+1. Restore into a new project, not over production. The owner creates it (a new, possibly billable resource) and authorizes it. Use the `psql` restore commands of step 4b, aimed at the new project's Session pooler string (Connect panel) instead of `$LOCAL`, and set its password with `read -rs PGPASSWORD; export PGPASSWORD` rather than inside the string. Leave the Storage object rows out of the data: the file upload recreates them and fails with 409 on existing rows. Filter them with `awk '/^COPY "storage"."objects" /{skip=1} !skip{print} skip&&/^\\\.$/{skip=0}' "$BK/data.sql" > "$BK/data-restore.sql"` and restore that file. Then, from the laptop (Storage never runs on the Mini), upload both folders: `supabase storage cp -r "$BK/storage/headshots" ss:/// --remote=<new ref> --experimental --yes`, and the same for `assets`. The dumps don't carry Auth settings, SMS, redirect URLs, Realtime or extensions: set them again from `$BK/notes.txt`. A dashboard backup (paid plans) can restore in place or to a new project; use the restore path you noted in step 3c.
 2. In the restored project run the "Legacy lockdown SQL", and keep sign-ups off while the legacy frontend is live.
 3. Point Vercel at the restored project: set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Production environment, and rebuild the last good production commit. Vite bakes these values into the build, so redeploying an old build would keep the old project's URL. Roll the frontend and the database back together.
 4. Members sign in again: sessions don't carry to a new project.
@@ -783,11 +790,19 @@ Fields in the item. The names are the environment variable names.
 | Field | Used for | Status |
 |---|---|---|
 | `SUPABASE_ACCESS_TOKEN` | Supabase CLI login for every command | **Add it.** |
-| `SUPABASE_DB_PASSWORD` | database login for dump, push, repair and `psql` | Already in the item. |
+| `SUPABASE_DB_PASSWORD` | database login for dump, push and repair | Already in the item. |
 | `TMDB_READ_TOKEN` | the Edge Function secret (step 6), through `supabase/functions/.env.mini` | Already in the item. |
 | `VERCEL_TOKEN` | optional: Vercel CLI checks | Add it only if you want them. |
 
-Create the access token in the Supabase dashboard (Account > Access Tokens). The CLI takes only user-level tokens: project and organization tokens are rejected. If the dashboard offers scopes, grant `projects_read`, `project_admin_read`, `database_read`, `database_write`, `database_pooling_config_read`, `advisors_read`, `edge_functions_read`, `edge_functions_write`, `edge_functions_secrets_read`, `edge_functions_secrets_write`, `api_gateway_keys_read` and `api_gateway_keys_secret_read` (the last two let `storage cp` fetch a key). Delete the token after the release if the Mini won't ship regularly.
+Create the access token in the Supabase dashboard (Account > Access Tokens). The CLI takes only user-level tokens: project and organization tokens are rejected. If the dashboard offers scopes, grant exactly these and nothing else:
+
+- Database: read and write
+- Migrations: read and write
+- Edge Functions: read and write
+- Edge function secrets: read and write
+- Advisors: read
+
+Do not grant Project settings, API keys or API key secrets. With those left out, a leaked Mini token can run migrations, functions, secrets and SQL, but it cannot change project settings or read the project's API keys. That is why the Mini is never linked: linking the repo needs those permissions, so every command names the project with `--remote=$REF` instead. The same missing permissions mean the Mini can't run `supabase projects list` (it needs the Projects permission). Storage is the other exception: its API uses the project's secret API key, which this token can't read, so the Storage steps (3b and any storage copy) run from the laptop, which logs in with `supabase login`. Delete the token after the release if the Mini won't ship regularly.
 
 `supabase/.env.release.mini` holds only the references to the first two fields. Check the item's shape without printing a value (labels, types and lengths only):
 
@@ -806,7 +821,7 @@ Check these before the window. Each check proves a credential, not just a tool: 
 | Isolated rehearsal environment | The checks of step 4a | Not available: stop at step 4. Never use the Mini's dev stack for the restore. |
 | `psql` and `pg_dump` (libpq) | `psql --version` | `brew install libpq`, then put `/opt/homebrew/opt/libpq/bin` on PATH in `~/.zshenv` (ssh commands read it). libpq is keg-only. |
 | `jq` | `jq --version` | Install it. |
-| Supabase token | `op-mini run --env-file=supabase/.env.release.mini -- supabase projects list` | A reference that can't be resolved means the owner has not added `SUPABASE_ACCESS_TOKEN` to the item yet. Installing the CLI does not give the Mini this credential. |
+| Supabase token | `op-mini run --env-file=supabase/.env.release.mini -- supabase functions list --remote=$REF` | A reference that can't be resolved means the owner has not added `SUPABASE_ACCESS_TOKEN` to the item yet. A permission error means the token has the wrong scopes (see above). Installing the CLI does not give the Mini this credential. |
 | GitHub login, for the merge | `gh auth status` | `gh auth login`. Having `gh` installed is not a login. The Mini has its own; nothing is copied from the laptop. |
 | Vercel CLI (optional) | `op-mini run --env-file=supabase/.env.release.mini --env-file=<(printf 'VERCEL_TOKEN=op://Mac-Mini/MovieClub Env Secrets/VERCEL_TOKEN\n') -- vercel whoami` | The CLI can be installed without the `VERCEL_TOKEN` field, and then it can't sign in. Optional. |
 | Supabase CLI 3.5.0 | `supabase --version` | Install that version. |
@@ -818,10 +833,10 @@ The Mini's libpq is newer than the server (psql 19, Postgres 17). That is fine f
 ```sh
 ssh agent@mac-mini                  # then: zsh -l
 cd ~/dev/movieclub
-op-mini run --env-file=supabase/.env.release.mini -- supabase link --project-ref pfzjqlnqszkkvaqonyge
+export REF=pfzjqlnqszkkvaqonyge     # the Mini is not linked: every remote command takes --remote=$REF
 ```
 
-`link` writes only `supabase/.temp/` (gitignored). Then follow the runbook from step 1, with the Mini line for `rel`:
+Nothing is linked on the Mini, so nothing is written to `supabase/.temp/`. Then follow the runbook from step 1, with the Mini line for `rel`:
 
 ```sh
 rel() { op-mini run --env-file=supabase/.env.release.mini -- "$@"; }
@@ -837,36 +852,35 @@ The shapes that are more than a plain prefix are SQL on stdin, output piped to `
 
 ```sh
 # Read-only SQL (step 2, 10): the statement comes from stdin
-op-mini run --env-file=supabase/.env.release.mini -- supabase db query --remote --read-only -o table -f /dev/stdin <<'SQL'
+op-mini run --env-file=supabase/.env.release.mini -- supabase db query --remote=$REF --read-only -o table -f /dev/stdin <<'SQL'
 select 1
 SQL
 
 # Backup (step 3)
-op-mini run --env-file=supabase/.env.release.mini -- supabase db dump --remote --role-only -f "$BK/roles.sql"
-op-mini run --env-file=supabase/.env.release.mini -- supabase db dump --remote -f "$BK/schema.sql"
-op-mini run --env-file=supabase/.env.release.mini -- supabase db dump --remote --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes" -f "$BK/data.sql"
-op-mini run --env-file=supabase/.env.release.mini -- supabase storage cp --remote -r ss:///headshots "$BK/storage/headshots" --experimental
+op-mini run --env-file=supabase/.env.release.mini -- supabase db dump --remote=$REF --role-only -f "$BK/roles.sql"
+op-mini run --env-file=supabase/.env.release.mini -- supabase db dump --remote=$REF -f "$BK/schema.sql"
+op-mini run --env-file=supabase/.env.release.mini -- supabase db dump --remote=$REF --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes" -f "$BK/data.sql"
+# Storage (step 3b) runs from the laptop, not from the Mini (see the token scopes above).
 
 # Functions and the TMDB secret (step 6). The process substitution must sit inside the bash -c.
-op-mini run --env-file=supabase/.env.release.mini -- supabase functions deploy tmdb letterboxd-sync --remote=pfzjqlnqszkkvaqonyge --use-api --no-verify-jwt --yes
-op-mini run --env-file=supabase/.env.release.mini -- bash -c 'supabase secrets set --remote=pfzjqlnqszkkvaqonyge --env-file <(op-mini inject -i supabase/functions/.env.mini) --yes'
+op-mini run --env-file=supabase/.env.release.mini -- supabase functions deploy tmdb letterboxd-sync --remote=$REF --use-api --no-verify-jwt --yes
+op-mini run --env-file=supabase/.env.release.mini -- bash -c 'supabase secrets set --remote=$REF --env-file <(op-mini inject -i supabase/functions/.env.mini) --yes'
 
 # History, dry run, push (steps 7 and 9)
-op-mini run --env-file=supabase/.env.release.mini -- supabase migration repair --remote --status applied 20260515000000 20260516000000 20260516000001 --yes
-op-mini run --env-file=supabase/.env.release.mini -- supabase db push --remote --dry-run --skip-vault
-op-mini run --env-file=supabase/.env.release.mini -- supabase db push --remote --skip-vault --yes 2>&1 | tee "$BK/push.log"; echo "exit: $?"
+op-mini run --env-file=supabase/.env.release.mini -- supabase migration repair --remote=$REF --status applied 20260515000000 20260516000000 20260516000001 --yes
+op-mini run --env-file=supabase/.env.release.mini -- supabase db push --remote=$REF --dry-run --skip-vault
+op-mini run --env-file=supabase/.env.release.mini -- supabase db push --remote=$REF --skip-vault --yes 2>&1 | tee "$BK/push.log"; echo "exit: $?"
 
-# psql with a script on stdin (lockdown, manual fixes)
-op-mini run --env-file=supabase/.env.release.mini -- sh -c 'PGPASSWORD="$SUPABASE_DB_PASSWORD" exec psql "$(cat supabase/.temp/pooler-url)" -X -v ON_ERROR_STOP=1 -1' <<'SQL'
+# SQL writes (lockdown, manual fixes): the statement comes from stdin. Untested with the scoped token (see `w` in step 1).
+op-mini run --env-file=supabase/.env.release.mini -- supabase db query --remote=$REF --yes -f /dev/stdin <<'SQL'
 select 1
 SQL
 
-# Checks (steps 1, 6, 10 and 12)
-op-mini run --env-file=supabase/.env.release.mini -- supabase projects list -o json
-op-mini run --env-file=supabase/.env.release.mini -- supabase functions list
-op-mini run --env-file=supabase/.env.release.mini -- supabase secrets list
-op-mini run --env-file=supabase/.env.release.mini -- supabase migration list --remote
-op-mini run --env-file=supabase/.env.release.mini -- supabase issues --remote --type security
+# Checks (steps 1, 6, 10 and 12). `projects list` is laptop-only (it needs the Projects permission).
+op-mini run --env-file=supabase/.env.release.mini -- supabase functions list --remote=$REF
+op-mini run --env-file=supabase/.env.release.mini -- supabase secrets list --remote=$REF
+op-mini run --env-file=supabase/.env.release.mini -- supabase migration list --remote=$REF
+op-mini run --env-file=supabase/.env.release.mini -- supabase issues --remote=$REF --type security
 ```
 
 ### Vercel from the Mini (optional)
