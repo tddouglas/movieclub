@@ -1,6 +1,6 @@
 <template>
 	<button
-		class="px-4 py-2 bg-secondary text-white rounded-md hover:bg-primary font-semibold transition"
+		:class="['mc-btn', `mc-btn--${variant}`, size !== 48 && `mc-btn--${size}`]"
 		:disabled="loading"
 		@click="click">
 		{{ props.buttonText }}
@@ -8,10 +8,17 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps({
-	buttonText: {type: String},
-	loading: {type: Boolean, default: false},
+const props = withDefaults(defineProps<{
+	buttonText?: string
+	loading?: boolean
+	variant?: 'primary' | 'secondary' | 'spotlight' | 'ghost' | 'danger'
+	size?: 44 | 48 | 56
+}>(), {
+	loading: false,
+	variant: 'primary',
+	size: 48,
 })
+
 const emits = defineEmits(['movieButtonClick'])
 
 const click = () => {

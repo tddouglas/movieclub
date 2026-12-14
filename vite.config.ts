@@ -10,8 +10,7 @@ export default defineConfig({
 		}
 	},
 	server: {
-		port: 5173,
-		host: true
+		port: 5173
 	},
 	esbuild: {
 		// This will remove all console.* statements in the production bundle.

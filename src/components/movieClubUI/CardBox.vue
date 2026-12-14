@@ -1,5 +1,5 @@
 <template>
-	<div class="p-4 bg-darkerMain rounded-lg shadow-lg">
+	<div class="p-4 bg-mc-surface rounded-sheet">
 		<slot></slot>
 	</div>
 </template>

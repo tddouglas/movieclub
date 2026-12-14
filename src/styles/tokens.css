@@ -1,0 +1,107 @@
+/* Movieclub design tokens
+   Palette: Marquee (red + gold, teal for RSVP). Type: Art House (Cormorant + Libre Franklin).
+   Dark only. Source of truth: the Movieclub Design System canvas (see HANDOFF.md). */
+
+
+:root {
+  color-scheme: dark;
+
+  /* Neutrals */
+  --mc-bg: #0E0B0A;              /* Booth Black: app background */
+  --mc-bar: #120E0D;             /* tab bar, top nav */
+  --mc-surface: #1B1513;         /* Velvet: sheets, inputs, the few things that float */
+  --mc-surface-raised: #241C19;  /* chips, toasts, disabled fills */
+  --mc-border: #352A26;          /* Curtain Seam: hairlines, dividers, tracks */
+  --mc-border-strong: #4D3F39;   /* input borders, empty slots */
+  --mc-text: #F3EADB;            /* Print White, 16.4:1 on bg */
+  --mc-text-muted: #A99C8B;      /* Ticket Stub, 7.3:1 on bg */
+  --mc-text-disabled: #7D7064;   /* disabled labels only */
+  --mc-letterbox: #000000;       /* bars around stills */
+
+  /* Action: Marquee Red. The only color that asks you to act. */
+  --mc-action: #C8202A;
+  --mc-action-hover: #B01C25;    /* dims, like house lights */
+  --mc-action-pressed: #8E1A1C;
+  --mc-on-action: #FFF6EC;       /* 5.3:1 on action */
+  --mc-action-tint: rgba(200, 32, 42, 0.14);
+  --mc-danger: #F0626A;          /* errors + destructive: outline/text only, never filled */
+
+  /* Spotlight: Projector Gold. One person or one film at a time. */
+  --mc-spotlight: #E0B860;       /* nominator, feature, progress, focus ring */
+  --mc-spotlight-soft: #F2DEB0;  /* subtitles, kickers on red */
+  --mc-on-spotlight: #1A1206;    /* 9.9:1 on spotlight */
+  --mc-spotlight-tint: rgba(224, 184, 96, 0.12);
+  --mc-title-card: #7A1418;      /* Oxblood: winner title card ground */
+
+  /* Status: Aisle Teal. RSVP going / connected. */
+  --mc-going: #3FB8A8;
+  --mc-going-tint: rgba(63, 184, 168, 0.14);
+  --mc-on-going: #06201C;
+
+  /* Type-card tones (fallback when a film has no still) */
+  --mc-tone-red: #5A1216;   --mc-tone-red-fg: #F2DEB0;
+  --mc-tone-gold: #4A3A1C;  --mc-tone-gold-fg: #F2DEB0;
+  --mc-tone-teal: #163F3A;  --mc-tone-teal-fg: #7FD3C6;
+  --mc-tone-ink: #2A211E;   --mc-tone-ink-fg: #F3EADB;
+
+  /* Type families */
+  --mc-font-display: 'Cormorant', Garamond, 'Times New Roman', serif;
+  --mc-font-text: 'Libre Franklin', 'Helvetica Neue', Arial, sans-serif;
+
+  /* Type scale: size / line-height (weight in comments). Never set Cormorant below 20px. */
+  --mc-display-xl: 600 104px/0.92 var(--mc-font-display);   /* -1.5% tracking */
+  --mc-display-l: 600 72px/0.95 var(--mc-font-display);     /* -1% tracking */
+  --mc-display-m: 600 48px/1 var(--mc-font-display);
+  --mc-title: 600 38px/1.05 var(--mc-font-display);         /* phone screen titles: 34-36px */
+  --mc-film-title: 600 22px/1.04 var(--mc-font-display);    /* 21-23px; min 20px */
+  --mc-quote: italic 500 21px/1.3 var(--mc-font-display);   /* notes, reviews */
+  --mc-heading: 600 17px/1.4 var(--mc-font-text);
+  --mc-body-l: 400 18px/1.55 var(--mc-font-text);
+  --mc-body: 400 16px/1.5 var(--mc-font-text);
+  --mc-body-s: 400 14px/1.45 var(--mc-font-text);
+  --mc-meta: 400 13px/1.4 var(--mc-font-text);              /* use font-variant-numeric: tabular-nums */
+  --mc-label: 600 12px/1.3 var(--mc-font-text);             /* uppercase, letter-spacing 0.16em; max one per screen */
+  --mc-numeral: 600 54px/1 var(--mc-font-display);          /* lining-nums */
+
+  /* Space (4px rhythm) */
+  --mc-space-1: 4px;  --mc-space-2: 8px;  --mc-space-3: 12px; --mc-space-4: 16px; --mc-space-5: 24px;
+  --mc-space-6: 32px; --mc-space-7: 48px; --mc-space-8: 64px; --mc-space-9: 96px;
+
+  /* Radius */
+  --mc-radius-frame: 2px;     /* stills, type cards, title card */
+  --mc-radius-control: 6px;   /* buttons, inputs */
+  --mc-radius-sheet: 12px;    /* sheets, menus */
+  --mc-radius-pill: 999px;    /* chips, avatars */
+
+  /* Effects */
+  --mc-halation: 0 8px 24px -10px rgba(200, 32, 42, 0.9);         /* red only */
+  --mc-halation-ring: 0 0 0 2px #C8202A, 0 10px 30px -12px rgba(200, 32, 42, 0.9);
+  --mc-spotlight-ring: 0 0 0 2px #E0B860, 0 10px 30px -12px rgba(224, 184, 96, 0.7);
+  --mc-focus-ring: 0 0 0 2px var(--mc-bg), 0 0 0 4px var(--mc-spotlight);
+  --mc-shadow-overlay: 0 24px 48px rgba(0, 0, 0, 0.6);
+  --mc-subtitle-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.8);
+
+  /* Motion: cut, fade, dissolve. No wipes, slides, bounces or springs. */
+  --mc-dur-cut: 0ms;
+  --mc-dur-fade: 180ms;        --mc-ease-fade: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --mc-dur-fade-slow: 320ms;   --mc-ease-fade-slow: cubic-bezier(0.65, 0, 0.35, 1);
+  --mc-dur-dissolve: 900ms;    --mc-ease-dissolve: cubic-bezier(0.65, 0, 0.35, 1);  /* winner reveal only */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --mc-dur-fade: 0ms; --mc-dur-fade-slow: 0ms; --mc-dur-dissolve: 0ms; }
+}
+
+body { background: var(--mc-bg); color: var(--mc-text); font: var(--mc-body); }
+:focus-visible { outline: none; box-shadow: var(--mc-focus-ring); }
+
+/* Film grain: put on stills, the title card, the app icon. Never over body text. */
+.mc-grain { position: relative; isolation: isolate; }
+.mc-grain::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  background-image: url('../assets/grain.png'); background-size: 256px 256px;
+}
+
+.mc-label { font: var(--mc-label); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mc-text-muted); }
+.mc-meta { font: var(--mc-meta); font-variant-numeric: tabular-nums; color: var(--mc-text-muted); }
+.mc-subtitle { font: 500 17px/1.4 var(--mc-font-text); color: var(--mc-spotlight-soft); text-shadow: var(--mc-subtitle-shadow); text-align: center; text-wrap: balance; }
