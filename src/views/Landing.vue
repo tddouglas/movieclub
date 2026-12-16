@@ -7,7 +7,7 @@
 					<a href="#how" class="hidden min-h-11 items-center text-[15px] font-medium md:inline-flex">How it works</a>
 					<a href="#remember" class="hidden min-h-11 items-center text-[15px] font-medium md:inline-flex">Stats</a>
 					<a href="#reviews" class="hidden min-h-11 items-center text-[15px] font-medium md:inline-flex">Letterboxd</a>
-					<router-link to="/login" class="inline-flex min-h-11 items-center px-2 text-[15px] font-medium">Log in</router-link>
+					<AuthDropdown/>
 					<router-link :to="startClub" class="mc-btn mc-btn--primary">Start a club</router-link>
 				</nav>
 			</div>
@@ -72,27 +72,13 @@
 			<section id="remember" class="border-t border-mc-border py-[clamp(80px,9vw,128px)]">
 				<div class="mx-auto grid max-w-[1200px] items-center gap-14 px-5 md:grid-cols-2 md:px-[clamp(20px,5vw,48px)]">
 					<div class="flex max-w-[480px] flex-col gap-[18px]">
-						<h2 class="font-display text-[clamp(44px,5.4vw,72px)] font-semibold leading-[0.95]">The club <i class="font-medium">remembers.</i></h2>
+						<h2 class="font-display text-[clamp(44px,5.4vw,72px)] font-semibold leading-[0.95]">Your clubs <i class="font-medium">immortalized.</i></h2>
 						<p class="text-[18px] leading-[1.6] text-mc-muted">Who never misses a Friday, whose picks keep winning, which director someone can’t stop nominating. Every night goes on the strip.</p>
 					</div>
 					<div class="flex min-w-0 flex-col gap-7">
 						<FilmStrip :frames="frames" size="lg"/>
 						<StatRow :hero="{ value: 31, sentence: 'nights at The Late Show.', subsentence: 'You’ve missed seven.' }" :stats="stats" size="lg"/>
 						<p class="border-t border-mc-border pt-3.5 text-[15px] text-mc-muted">Longest sit: <span class="text-mc-text">Ran, 2h 42m.</span> Most nominated: <span class="text-mc-text">Wong Kar-wai.</span></p>
-					</div>
-				</div>
-			</section>
-
-			<section id="reviews" class="border-t border-mc-border">
-				<div class="relative">
-					<SubtitleReview :film="hatefulEight" body="Three hours, one cabin, zero regrets. Mostly zero." :rating="4" source-label="Sam, Reel 44, from Letterboxd" size="lg" class="landing-review"/>
-					<span class="landing-review-credit pointer-events-none absolute right-2 z-[4] text-[11px] italic text-mc-text/80">The Hateful Eight (2015)</span>
-				</div>
-				<div class="mx-auto grid max-w-[1200px] gap-10 px-5 pb-[clamp(80px,9vw,128px)] pt-12 md:grid-cols-2 md:gap-14 md:px-[clamp(20px,5vw,48px)]">
-					<h2 class="font-display text-[clamp(44px,5.4vw,72px)] font-semibold leading-[0.95]">Reviews, <i class="font-medium">subtitled.</i></h2>
-					<div class="flex flex-col items-start gap-[22px]">
-						<p class="text-[18px] leading-[1.6] text-mc-muted">Connect Letterboxd or another review service and your ratings show up under every film the club has watched. Nobody writes a review twice, and the best lines end up on the night’s still.</p>
-						<router-link :to="startClub" class="mc-btn mc-btn--secondary">Connect Letterboxd</router-link>
 					</div>
 				</div>
 			</section>
@@ -128,7 +114,7 @@ import BallotCell from '@/components/film/BallotCell.vue'
 import FilmStill from '@/components/film/FilmStill.vue'
 import FilmStrip from '@/components/film/FilmStrip.vue'
 import StatRow from '@/components/film/StatRow.vue'
-import SubtitleReview from '@/components/film/SubtitleReview.vue'
+import AuthDropdown from '@/components/auth/AuthDropdown.vue'
 import MovieClubWordmark from '@/components/movieClubUI/MovieClubWordmark.vue'
 import type { FilmStripFrame, FilmVM, StatItem } from '@/types/film'
 
@@ -152,25 +138,3 @@ const stats: StatItem[] = [
 	{ value: '2 of 5', caption: 'of his picks won' },
 ]
 </script>
-
-<style scoped>
-.landing-review :deep(> div:first-child > div) {
-	height: clamp(300px, 43vw, 560px);
-	aspect-ratio: auto;
-	border-radius: 0;
-}
-.landing-review :deep(.mc-subtitle) {
-	bottom: 48px;
-	font-size: clamp(17px, 2vw, 26px);
-}
-.landing-review :deep(> div:nth-child(2)) {
-	width: 100%;
-	max-width: 1200px;
-	margin: 0 auto;
-	padding: 0 clamp(20px, 5vw, 48px);
-}
-.landing-review-credit {
-	top: calc(clamp(300px, 43vw, 560px) - 24px);
-	text-shadow: var(--mc-subtitle-shadow);
-}
-</style>
