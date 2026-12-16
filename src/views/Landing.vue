@@ -7,7 +7,7 @@
 					<a href="#how" class="hidden min-h-11 items-center text-[15px] font-medium md:inline-flex">How it works</a>
 					<a href="#remember" class="hidden min-h-11 items-center text-[15px] font-medium md:inline-flex">Stats</a>
 					<a href="#reviews" class="hidden min-h-11 items-center text-[15px] font-medium md:inline-flex">Letterboxd</a>
-					<router-link to="/login" class="inline-flex min-h-11 items-center px-2 text-[15px] font-medium">Log in</router-link>
+					<AuthDropdown/>
 					<router-link :to="startClub" class="mc-btn mc-btn--primary">Start a club</router-link>
 				</nav>
 			</div>
@@ -129,6 +129,7 @@ import FilmStill from '@/components/film/FilmStill.vue'
 import FilmStrip from '@/components/film/FilmStrip.vue'
 import StatRow from '@/components/film/StatRow.vue'
 import SubtitleReview from '@/components/film/SubtitleReview.vue'
+import AuthDropdown from '@/components/auth/AuthDropdown.vue'
 import MovieClubWordmark from '@/components/movieClubUI/MovieClubWordmark.vue'
 import type { FilmStripFrame, FilmVM, StatItem } from '@/types/film'
 
